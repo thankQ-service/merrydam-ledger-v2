@@ -1350,6 +1350,22 @@
                 </button>
               </div>
 
+              <!-- 계수 방식 선택 (펼쳐서 한번에 / 한장씩 누적) -->
+              <div class="flex flex-wrap items-center gap-1.5 bg-white/80 border border-stone-200 rounded-xl p-1.5">
+                <button type="button" id="v2ModeSpreadBtn" onclick="v2SetCountMode('spread')" aria-pressed="true"
+                  class="flex-1 min-w-[120px] px-2.5 py-1.5 rounded-lg bg-stone-900 text-amber-300 text-[11px] font-extrabold transition">
+                  🃏 펼쳐서 한번에
+                </button>
+                <button type="button" id="v2ModeAddBtn" onclick="v2SetCountMode('add')" aria-pressed="false"
+                  class="flex-1 min-w-[120px] px-2.5 py-1.5 rounded-lg bg-transparent text-stone-600 hover:bg-stone-100 text-[11px] font-extrabold transition">
+                  ➕ 한장씩 누적
+                </button>
+                <button type="button" id="v2AccResetBtn" onclick="v2ResetAccumulated(false)"
+                  class="hidden px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-extrabold whitespace-nowrap">
+                  누적 0원 초기화
+                </button>
+              </div>
+
               <!-- 뷰파인더 -->
               <div id="v2Viewfinder" class="relative w-full max-w-[660px] mx-auto aspect-video bg-stone-900 rounded-2xl overflow-hidden border border-stone-800">
                 <video id="v2CameraVideo" class="w-full h-full object-cover hidden" autoplay playsinline muted></video>
@@ -3141,12 +3157,63 @@
       autoOn: false,
       autoTimerId: null,
       busy: false,
+      countMode: 'spread',
+      accCounts: { 50000: 0, 10000: 0, 5000: 0, 1000: 0 },
+      accTotal: 0,
+      sawEmptySinceLastAdd: true,
       lastResult: null,
       lastAutoSig: '',
       lastAutoAt: 0,
       lastObjectUrl: null,
       mimeType: ''
     };
+
+    function v2SetCountMode(mode) {
+      V2_CAM.countMode = (mode === 'add') ? 'add' : 'spread';
+      const spreadBtn = v2El('v2ModeSpreadBtn');
+      const addBtn = v2El('v2ModeAddBtn');
+      const resetBtn = v2El('v2AccResetBtn');
+      const isAdd = V2_CAM.countMode === 'add';
+      if (spreadBtn) {
+        spreadBtn.setAttribute('aria-pressed', String(!isAdd));
+        spreadBtn.className = !isAdd
+          ? 'flex-1 min-w-[120px] px-2.5 py-1.5 rounded-lg bg-stone-900 text-amber-300 text-[11px] font-extrabold transition'
+          : 'flex-1 min-w-[120px] px-2.5 py-1.5 rounded-lg bg-transparent text-stone-600 hover:bg-stone-100 text-[11px] font-extrabold transition';
+      }
+      if (addBtn) {
+        addBtn.setAttribute('aria-pressed', String(isAdd));
+        addBtn.className = isAdd
+          ? 'flex-1 min-w-[120px] px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-[11px] font-extrabold transition'
+          : 'flex-1 min-w-[120px] px-2.5 py-1.5 rounded-lg bg-transparent text-stone-600 hover:bg-stone-100 text-[11px] font-extrabold transition';
+      }
+      if (resetBtn) resetBtn.classList.toggle('hidden', !isAdd);
+      V2_CAM.sawEmptySinceLastAdd = true;
+      V2_CAM.lastAutoSig = '';
+      if (isAdd) {
+        showToast('한장씩 누적 모드 — 지폐를 비출 때마다 금액이 더해집니다.', 'info');
+        v2SetStatus('한장씩 누적 모드 · 지폐를 1장씩 넘겨 비춰 주세요.');
+      } else {
+        showToast('펼쳐서 한번에 모드 — 화면에 보이는 전체 지폐를 한 번에 셉니다.', 'info');
+        v2SetStatus('펼쳐서 한번에 모드 · 지폐를 펼쳐 비춰 주세요.');
+      }
+    }
+
+    function v2ResetAccumulated(silent) {
+      V2_CAM.accCounts = { 50000: 0, 10000: 0, 5000: 0, 1000: 0 };
+      V2_CAM.accTotal = 0;
+      V2_CAM.sawEmptySinceLastAdd = true;
+      V2_CAM.lastAutoSig = '';
+      if (!silent) {
+        v2ApplyAmountToForm(0);
+        const box = v2El('v2AiResult');
+        const breakdown = v2El('v2AiBreakdown');
+        const totalEl = v2El('v2AiTotal');
+        if (box) box.classList.add('hidden');
+        if (breakdown) breakdown.innerHTML = '';
+        if (totalEl) totalEl.textContent = '0원';
+        showToast('누적 금액을 0원으로 초기화했습니다.', 'info');
+      }
+    }
 
     function v2ShowError(message) {
       const box = v2El('v2AiError');
@@ -3481,9 +3548,17 @@
       try {
         const result = await v2AnalyzeWithGemini(base64, key);
         v2ClearError();
-        v2RenderResult(result);
-        if (auto) v2ApplyAutoResult(result);
-        else v2ApplyLastResult(false);
+        if (V2_CAM.countMode === 'add') {
+          if (auto) {
+            v2ApplyAutoAddResult(result);
+          } else {
+            v2AddAndApplyResult(result, true);
+          }
+        } else {
+          v2RenderResult(result);
+          if (auto) v2ApplyAutoResult(result);
+          else v2ApplyLastResult(false);
+        }
       } catch (err) {
         v2ShowError((err && err.message) ? err.message : '지폐 판독에 실패했습니다.');
         if (!auto) v2SetStatus('판독에 실패했습니다. 잠시 후 다시 시도해 주세요.');
@@ -3687,6 +3762,56 @@
       }
       v2ApplyAmountToForm(r.total);
       showToast(`접수 금액에 ${v2Won(r.total)}을 입력했습니다.`, 'success');
+    }
+
+    function v2AddAndApplyResult(result, fromManual) {
+      if (!result || !result.total) {
+        V2_CAM.sawEmptySinceLastAdd = true;
+        if (fromManual) {
+          v2RenderResult(result);
+          showToast('지폐가 감지되지 않았습니다. 지폐를 화면 중앙에 비춰 주세요.', 'warning');
+        } else {
+          v2SetStatus('한장씩 누적 대기 중 · 다음 지폐를 비춰 주세요.');
+        }
+        return;
+      }
+      V2_DENOMS.forEach(d => {
+        V2_CAM.accCounts[d.value] = (V2_CAM.accCounts[d.value] || 0) + (result.counts[d.value] || 0);
+      });
+      V2_CAM.accTotal += result.total;
+      V2_CAM.sawEmptySinceLastAdd = false;
+      V2_CAM.lastAutoSig = JSON.stringify(result.counts) + '|' + result.total;
+      V2_CAM.lastAutoAt = Date.now();
+
+      const merged = {
+        counts: { ...V2_CAM.accCounts },
+        total: V2_CAM.accTotal,
+        computed: V2_CAM.accTotal,
+        confidence: result.confidence,
+        note: `방금 +${v2Won(result.total)} 추가됨` + (result.note ? ` · ${result.note}` : '')
+      };
+      v2RenderResult(merged);
+      v2ApplyAmountToForm(V2_CAM.accTotal);
+      showToast(`+${v2Won(result.total)} 누적 → 총 ${v2Won(V2_CAM.accTotal)}`, 'success');
+      v2SetStatus(`누적 합계: ${v2Won(V2_CAM.accTotal)} (방금 +${v2Won(result.total)})`);
+    }
+
+    function v2ApplyAutoAddResult(result) {
+      if (!result || !result.total) {
+        V2_CAM.sawEmptySinceLastAdd = true;
+        v2SetStatus(V2_CAM.accTotal > 0
+          ? `누적 합계: ${v2Won(V2_CAM.accTotal)} · 다음 지폐를 비춰 주세요.`
+          : '한장씩 누적 대기 중 · 지폐를 1장씩 비춰 주세요.');
+        return;
+      }
+      const sig = JSON.stringify(result.counts) + '|' + result.total;
+      const now = Date.now();
+      // 지폐가 화면에서 한 번 빠졌거나, 방금과 다른 지폐가 새로 잡혔을 때만 누적
+      if (!V2_CAM.sawEmptySinceLastAdd && sig === V2_CAM.lastAutoSig && (now - V2_CAM.lastAutoAt) < 120000) {
+        v2SetStatus(`누적 합계: ${v2Won(V2_CAM.accTotal)} · 다음 지폐로 넘기거나 잠깐 떼어 주세요.`);
+        return;
+      }
+      v2AddAndApplyResult(result, false);
     }
 
     function v2ApplyAutoResult(result) {
@@ -8228,6 +8353,7 @@
       document.getElementById('guestName').value = '';
       document.getElementById('memo').value = '';
       setQuickAmount(100000);
+      try { if (typeof v2ResetAccumulated === 'function') v2ResetAccumulated(true); } catch (e) {}
       document.getElementById('adultTicketsInput').value = '1';
       document.getElementById('childTicketsInput').value = '0';
       syncTicketBadges();
