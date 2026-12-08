@@ -3512,6 +3512,8 @@
         const ss = String(elapsed % 60).padStart(2, '0');
         const el = v2El('v2RecTimer');
         if (el) el.textContent = mm + ':' + ss;
+        const inline = v2El('v2RecTimerInline');
+        if (inline) inline.textContent = mm + ':' + ss;
       };
       update();
       V2_CAM.timerId = setInterval(update, 500);
@@ -3521,6 +3523,8 @@
       if (V2_CAM.timerId) { clearInterval(V2_CAM.timerId); V2_CAM.timerId = null; }
       const el = v2El('v2RecTimer');
       if (el) el.textContent = '00:00';
+      const inline = v2El('v2RecTimerInline');
+      if (inline) inline.textContent = '00:00';
     }
 
     function v2RecordingFileName(ext) {
