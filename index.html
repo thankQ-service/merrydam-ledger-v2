@@ -3761,7 +3761,7 @@
       const input = v2El('v2AiKeyInput');
       const key = ((input && input.value) || '').trim();
       if (!key) { showToast('Gemini API 키를 입력해 주세요.', 'warning'); return; }
-      if (!/^[A-Za-z0-9_\-]{20,}$/.test(key)) {
+      if (!/^[A-Za-z0-9_\-.]{20,}$/.test(key)) {
         showToast('API 키 형식이 올바르지 않습니다. Google AI Studio에서 발급한 키를 그대로 붙여넣어 주세요.', 'warning');
         return;
       }
