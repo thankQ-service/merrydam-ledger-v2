@@ -2987,8 +2987,11 @@
        ============================================================== */
     const V2_TEST_WEDDING_ID = 'wed_v2_test_ledger_0001';
     const V2_GEMINI_KEY_STORAGE = V2_NS + 'gemini_api_key_v1';
-    const V2_GEMINI_MODEL = 'gemini-2.5-flash';
-    const V2_GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/models/' + V2_GEMINI_MODEL + ':generateContent';
+    const V2_GEMINI_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-flash-lite-latest'];
+    let V2_GEMINI_MODEL = V2_GEMINI_MODELS[0];
+    function v2GeminiUrl(model) {
+      return 'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent';
+    }
 
     const V2_DENOMS = [
       { value: 50000, label: '5만원' },
@@ -3545,15 +3548,24 @@
         }
       };
 
-      let res;
-      try {
-        res = await fetch(V2_GEMINI_URL + '?key=' + encodeURIComponent(key), {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(body)
-        });
-      } catch (netErr) {
-        throw new Error('네트워크 오류로 Gemini에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.');
+      let res = null;
+      let usedModel = V2_GEMINI_MODEL;
+      const tryModels = [V2_GEMINI_MODEL, ...V2_GEMINI_MODELS.filter(m => m !== V2_GEMINI_MODEL)];
+
+      for (let i = 0; i < tryModels.length; i++) {
+        usedModel = tryModels[i];
+        try {
+          res = await fetch(v2GeminiUrl(usedModel) + '?key=' + encodeURIComponent(key), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body)
+          });
+        } catch (netErr) {
+          throw new Error('네트워크 오류로 Gemini에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.');
+        }
+        if (res.status === 404 && i < tryModels.length - 1) continue;
+        if (res.ok) { V2_GEMINI_MODEL = usedModel; }
+        break;
       }
 
       if (!res.ok) {
@@ -3566,7 +3578,7 @@
           400: 'API 키가 올바르지 않거나 요청 형식이 잘못되었습니다. [AI 설정]에서 키를 다시 확인해 주세요.',
           401: 'API 키 인증에 실패했습니다. [AI 설정]에서 키를 다시 확인해 주세요.',
           403: 'API 키 권한이 없습니다. Google AI Studio에서 키 상태와 Gemini API 사용 설정을 확인해 주세요.',
-          404: `모델(${V2_GEMINI_MODEL})을 이 키로 사용할 수 없습니다. 잠시 후 다시 시도해 주세요.`,
+          404: `모델(${usedModel})을 이 키로 사용할 수 없습니다. 잠시 후 다시 시도해 주세요.`,
           429: '요청 한도를 초과했습니다. 1분 정도 기다렸다가 다시 시도해 주세요.',
           500: 'Gemini 서버 오류입니다. 잠시 후 다시 시도해 주세요.',
           503: 'Gemini 서버가 혼잡합니다. 잠시 후 다시 시도해 주세요.'
