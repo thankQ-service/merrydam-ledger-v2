@@ -64,6 +64,13 @@
       #v2TestRibbon { display: none !important; }
       body { padding-top: 0 !important; }
     }
+    /* ── v2 작업 UI: 셔터 플래시 ── */
+    #v2ShutterFlash.v2-flash { animation: v2ShutterFlash .5s ease-out forwards; }
+    @keyframes v2ShutterFlash { 0% { opacity: .55; } 100% { opacity: 0; } }
+    #v2OverlayCanvas { will-change: transform; }
+    @media (prefers-reduced-motion: reduce) {
+      #v2ShutterFlash.v2-flash { animation: none; }
+    }
     .wedding-title {
       font-family: 'Gowun Batang', serif;
     }
@@ -1273,6 +1280,156 @@
         </div>
       </div>
 
+      <!-- ============================================================== -->
+      <!-- v2: 작업 UI (작업 카메라 + 계수 결과) -->
+      <!-- ============================================================== -->
+      <div id="v2AiPanelRoot" class="mb-5 rounded-[26px] border border-[#E9DCC9] bg-[#F6F1E8] shadow-[0_20px_45px_-30px_rgba(90,62,30,0.55)] overflow-hidden no-print">
+        <div id="v2AiPanelBody" class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px]">
+
+          <!-- ── 좌: 작업 카메라 ─────────────────────────────────── -->
+          <div class="p-3 sm:p-4 lg:p-5">
+            <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-2 mb-2.5">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="text-[13px] sm:text-[15px] font-extrabold tracking-tight text-stone-900 whitespace-nowrap">작업 카메라</span>
+                <span id="v2CamBadge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-stone-200/80 text-stone-600 text-[10px] font-extrabold whitespace-nowrap border border-stone-300/60">
+                  <span id="v2CamBadgeDot" class="w-1.5 h-1.5 rounded-full bg-stone-400"></span><span id="v2CamBadgeText">카메라 꺼짐</span>
+                </span>
+                <span class="hidden sm:inline px-1.5 py-0.5 text-[10px] font-extrabold rounded-full bg-amber-500/15 text-amber-900 border border-amber-300 whitespace-nowrap">v2 TEST</span>
+              </div>
+              <div class="flex items-center gap-1.5 flex-shrink-0">
+                <button type="button" onclick="v2OpenAiKeyModal()" class="btn-tactile px-2 sm:px-2.5 py-1.5 rounded-xl bg-white/90 border border-amber-300 text-amber-900 text-[10px] sm:text-[11px] font-extrabold hover:bg-amber-50 whitespace-nowrap">
+                  <i class="fa-solid fa-key text-[10px] mr-0.5"></i>AI 설정
+                </button>
+                <button type="button" id="v2CameraOpenBtn" onclick="v2OpenCamera()" class="btn-tactile px-2.5 sm:px-3 py-1.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-amber-300 text-[10px] sm:text-[11px] font-extrabold flex items-center gap-1.5 whitespace-nowrap">
+                  <i class="fa-solid fa-video text-[10px]"></i><span>카메라 켜기</span>
+                </button>
+                <button type="button" id="v2CameraSwitchBtn" onclick="v2SwitchCamera()" disabled class="btn-tactile px-2 sm:px-2.5 py-1.5 rounded-xl bg-white/90 border border-stone-300 text-stone-700 text-[10px] sm:text-[11px] font-bold disabled:opacity-40 flex items-center gap-1 whitespace-nowrap">
+                  <i class="fa-solid fa-camera-rotate text-[10px]"></i><span id="v2CameraFacingText">후면</span>
+                </button>
+                <button type="button" onclick="v2ToggleAiPanel()" id="v2AiPanelToggleBtn" title="접기/펼치기" class="btn-tactile w-8 h-8 rounded-xl bg-white/90 border border-stone-200 text-stone-500 hover:text-stone-800 flex items-center justify-center">
+                  <i id="v2AiPanelToggleIcon" class="fa-solid fa-chevron-up text-[10px]"></i>
+                </button>
+              </div>
+            </div>
+
+            <div id="v2Viewfinder" class="relative w-full aspect-video bg-[#0a0d12] rounded-2xl overflow-hidden ring-1 ring-black/20">
+              <video id="v2CameraVideo" class="w-full h-full object-cover hidden" autoplay playsinline muted></video>
+              <canvas id="v2OverlayCanvas" class="absolute inset-0 w-full h-full pointer-events-none"></canvas>
+              <canvas id="v2CaptureCanvas" class="hidden"></canvas>
+              <div id="v2CameraPlaceholder" class="absolute inset-0 flex flex-col items-center justify-center text-center px-6 gap-2 text-stone-400">
+                <i class="fa-solid fa-camera text-2xl text-stone-600"></i>
+                <p id="v2CameraPlaceholderText" class="text-[11px] sm:text-xs font-semibold leading-relaxed">카메라를 켜면 여기에 실시간 화면이 표시됩니다.<br class="hidden sm:block"> 계수 존(점선) 안에 지폐를 펼쳐 주세요.</p>
+              </div>
+              <div id="v2ShutterFlash" class="absolute inset-0 bg-white opacity-0 pointer-events-none"></div>
+              <div id="v2RecBadge" class="hidden absolute top-2.5 left-2.5 items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/60 backdrop-blur-sm text-white text-[10px] font-extrabold">
+                <span class="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse"></span><span>REC</span><span id="v2RecTimer" class="font-mono">00:00</span>
+              </div>
+              <div id="v2FrameHint" class="hidden absolute bottom-2 inset-x-0 text-center px-3">
+                <span class="inline-block px-2 py-0.5 rounded-md bg-black/45 text-white/75 text-[10px] font-semibold">계수 존 안에 지폐를 겹치지 않게 펼쳐 주세요</span>
+              </div>
+            </div>
+
+            <!-- 하단 바: 실시간 상태 + 녹화 -->
+            <div class="mt-2.5 flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2 min-w-0">
+                <span id="v2MotionDot" class="w-2 h-2 rounded-full bg-stone-300 flex-shrink-0"></span>
+                <p id="v2CameraStatus" class="text-[11px] sm:text-xs font-semibold text-stone-600 truncate">카메라를 켜면 여기에 실시간 화면이 표시됩니다.</p>
+              </div>
+              <div class="flex items-center gap-2 flex-shrink-0">
+                <span id="v2RecTimerInline" class="hidden text-[11px] font-mono font-bold text-rose-600">00:00</span>
+                <button type="button" id="v2RecordBtn" onclick="v2ToggleRecording()" disabled class="btn-tactile px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-extrabold disabled:opacity-40 flex items-center gap-1.5 whitespace-nowrap">
+                  <i class="fa-solid fa-circle text-[8px]"></i><span id="v2RecordBtnText">녹화 시작</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- 모드 · 보조 컨트롤 -->
+            <div class="mt-3 space-y-1.5">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <div class="flex items-center gap-1 bg-white/80 border border-stone-200 rounded-xl p-1">
+                  <button type="button" id="v2ModeSpreadBtn" onclick="v2SetCountMode('spread')" aria-pressed="true"
+                    class="px-2.5 py-1.5 rounded-lg bg-stone-900 text-amber-300 text-[11px] font-extrabold transition whitespace-nowrap">🃏 펼쳐서 한번에</button>
+                  <button type="button" id="v2ModeAddBtn" onclick="v2SetCountMode('add')" aria-pressed="false"
+                    class="px-2.5 py-1.5 rounded-lg text-stone-600 hover:bg-stone-100 text-[11px] font-extrabold transition whitespace-nowrap">➕ 한장씩 누적</button>
+                </div>
+                <button type="button" id="v2AccResetBtn" onclick="v2ResetAccumulated(false)"
+                  class="hidden px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-extrabold whitespace-nowrap">누적 0원 초기화</button>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <button type="button" id="v2SnapBtn" onclick="v2SnapAndCount()" disabled class="btn-tactile flex-1 sm:flex-none justify-center px-3 py-1.5 rounded-xl bg-white border border-stone-300 text-stone-700 text-[11px] font-extrabold disabled:opacity-40 flex items-center gap-1.5 whitespace-nowrap">
+                  <i class="fa-solid fa-camera text-[10px]"></i><span>한 번 세기</span>
+                </button>
+                <button type="button" id="v2AutoBtn" onclick="v2ToggleAutoCount()" aria-pressed="false" class="btn-tactile flex-1 sm:flex-none justify-center px-3 py-1.5 rounded-xl bg-white border-2 border-stone-300 text-stone-600 text-[11px] font-extrabold flex items-center gap-1.5 whitespace-nowrap">
+                  <span id="v2AutoDot" class="w-2 h-2 rounded-full bg-stone-300"></span><span id="v2AutoText">자동 계수 OFF</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- 녹화 영상 저장 -->
+            <div id="v2RecSaveWrap" class="hidden mt-2.5 rounded-2xl border border-stone-200 bg-white p-2.5 flex flex-wrap items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="text-[11px] font-extrabold text-stone-800 flex items-center gap-1.5"><i class="fa-solid fa-film text-amber-700"></i>녹화 영상 저장</div>
+                <div id="v2RecSaveInfo" class="text-[10px] text-stone-500 mt-0.5 break-all">-</div>
+              </div>
+              <a id="v2RecDownload" href="#" download class="btn-tactile px-3 py-1.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-amber-300 text-[11px] font-extrabold flex items-center gap-1.5 whitespace-nowrap">
+                <i class="fa-solid fa-download"></i>영상 다시 저장
+              </a>
+            </div>
+
+            <div id="v2AiError" class="hidden mt-2 rounded-xl border border-rose-200 bg-rose-50/80 p-2.5 text-[11px] sm:text-xs font-semibold text-rose-800 leading-relaxed"></div>
+
+          </div>
+
+          <!-- ── 우: 계수 결과 & 다음 봉투 ───────────────────────── -->
+          <div class="px-3 pb-3 sm:px-4 sm:pb-4 lg:py-5 lg:pr-5 lg:pl-0">
+            <div class="h-full flex flex-col rounded-[22px] bg-white border border-[#EADBCA] shadow-[0_10px_30px_-24px_rgba(90,62,30,0.45)] overflow-hidden">
+              <div class="px-4 pt-4 pb-2 flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="text-[10px] font-extrabold tracking-[0.14em] text-stone-400">계수 결과</div>
+                  <div class="mt-0.5 text-[13px] font-extrabold text-stone-800">현재 봉투</div>
+                </div>
+                <div class="flex flex-col items-end gap-1">
+                  <span id="v2ResultSide" class="px-2 py-0.5 rounded-md bg-blue-50 text-wedding-groom border border-blue-200 text-[10px] font-extrabold">신랑측</span>
+                  <span id="v2EnvelopeBadge" class="px-2.5 py-0.5 rounded-full bg-[#FAF3E7] text-[#916E34] border border-[#E9D5B7] font-mono text-base font-black leading-tight">#003</span>
+                </div>
+              </div>
+              <div class="px-4">
+                <div class="mt-2 flex items-center justify-between gap-2">
+                  <span class="text-[10px] font-extrabold text-stone-400">자동 계수 · 추정 금액</span>
+                  <span id="v2LiveMode" class="px-1.5 py-0.5 rounded-full bg-stone-100 text-stone-500 text-[9px] font-extrabold border border-stone-200">OFF</span>
+                </div>
+                <div id="v2AiTotal" class="mt-1.5 text-[32px] sm:text-[38px] leading-none font-black tracking-tighter text-stone-900 tabular-nums">0원</div>
+                <div id="v2AiConfidence" class="mt-1.5 min-h-[15px] text-[11px] font-extrabold text-emerald-700"></div>
+                <div id="v2AiBreakdown" class="mt-2 flex flex-wrap gap-1.5 min-h-[26px]"></div>
+                <div id="v2LiveHint" class="mt-2 text-[10px] sm:text-[11px] font-semibold leading-relaxed text-stone-500">지폐를 계수 존에 올리면 자동으로 읽습니다.</div>
+              </div>
+              <div class="mt-auto p-3 pt-3">
+                <div class="border-t border-stone-100 pt-3">
+                  <button type="button" id="v2NextEnvelopeBtn" onclick="v2AcceptAndNextEnvelope()" class="btn-tactile w-full px-4 py-3 rounded-2xl bg-stone-900 hover:bg-stone-800 text-white flex items-center justify-between gap-2 shadow-lg shadow-stone-900/10">
+                    <span class="text-left">
+                      <span class="block text-sm font-extrabold text-amber-300">다음 봉투</span>
+                      <span class="block text-[10px] font-bold text-white/55">접수 &amp; 다음 봉투로</span>
+                    </span>
+                    <i class="fa-solid fa-arrow-right text-amber-300 text-xs"></i>
+                  </button>
+                  <div class="mt-1.5 flex items-center justify-between gap-2 text-[10px] font-semibold text-stone-400">
+                    <span>성함 미입력 시 ‘현장접수’로 저장</span>
+                    <button type="button" onclick="v2ApplyLastResult(true)" class="text-emerald-700 font-extrabold hover:underline whitespace-nowrap">금액만 입력</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+        <div class="px-3 sm:px-4 lg:px-5 pb-3">
+          <p class="text-[10px] sm:text-[11px] text-stone-500 leading-relaxed">
+            ※ AI 판독은 참고용입니다. 접수 전 <strong>권종별 장수를 눈으로 한 번 더 확인</strong>해 주세요. 영상·사진은 저장되지 않고, 판독할 때만 Google Gemini API로 전송됩니다.
+          </p>
+        </div>
+      </div>
+
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         
         <!-- Left: Input Form Card (8 Columns) -->
@@ -1303,125 +1460,7 @@
             </div>
           </div>
 
-                    <!-- ============================================================== -->
-          <!-- v2: AI 지폐 계수 카메라 패널 (테스트 모드 전용 · 실전 장부 미연동)   -->
-          <!-- ============================================================== -->
-          <div id="v2AiPanelRoot" class="mt-5 rounded-3xl border-2 border-[#E8D9C5] bg-gradient-to-b from-[#FFFDF9] to-[#FAF4EA] shadow-sm overflow-hidden">
-            <div class="px-4 sm:px-5 py-3 bg-white/70 border-b border-[#EFE2D2]">
-              <div class="flex items-center justify-between gap-2">
-                <div class="flex items-center space-x-2.5 min-w-0">
-                  <div class="w-9 h-9 rounded-2xl bg-amber-100 text-amber-800 flex items-center justify-center text-sm flex-shrink-0">
-                    <i class="fa-solid fa-camera-retro"></i>
-                  </div>
-                  <div class="flex items-center gap-1.5 flex-wrap min-w-0">
-                    <span class="text-sm font-extrabold text-stone-900 whitespace-nowrap">AI 지폐 계수 카메라</span>
-                    <span class="px-1.5 py-0.5 text-[10px] font-extrabold rounded-full bg-amber-500/15 text-amber-900 border border-amber-300 whitespace-nowrap">v2 TEST</span>
-                  </div>
-                </div>
-                <div class="flex items-center space-x-1.5 flex-shrink-0">
-                  <button type="button" onclick="v2OpenAiKeyModal()" class="btn-tactile px-2.5 py-1.5 rounded-xl bg-white border border-amber-300 text-amber-900 text-[11px] font-extrabold hover:bg-amber-50 whitespace-nowrap">
-                    <i class="fa-solid fa-key text-[10px] mr-0.5"></i>AI 설정
-                  </button>
-                  <button type="button" onclick="v2ToggleAiPanel()" id="v2AiPanelToggleBtn" title="접기/펼치기" class="btn-tactile w-8 h-8 rounded-xl bg-white border border-stone-200 text-stone-500 hover:text-stone-800 flex items-center justify-center">
-                    <i id="v2AiPanelToggleIcon" class="fa-solid fa-chevron-up text-xs"></i>
-                  </button>
-                </div>
-              </div>
-              <p class="text-[11px] text-stone-500 mt-1.5 leading-relaxed">지폐를 비추고 <strong>📸 지폐 세기</strong>를 누르면 권종별 장수와 합계를 접수 금액에 자동으로 넣어 드립니다.</p>
-            </div>
-
-            <div id="v2AiPanelBody" class="p-3.5 sm:p-5 space-y-3">
-              <!-- 컨트롤 바 -->
-              <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                <button type="button" id="v2CameraOpenBtn" onclick="v2OpenCamera()" class="btn-tactile px-3 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-amber-300 text-xs font-extrabold flex items-center gap-1.5 whitespace-nowrap">
-                  <i class="fa-solid fa-video"></i><span>카메라 켜기</span>
-                </button>
-                <button type="button" id="v2CameraSwitchBtn" onclick="v2SwitchCamera()" disabled class="btn-tactile px-2.5 py-2 rounded-xl bg-white border border-stone-300 text-stone-700 text-xs font-bold disabled:opacity-40 flex items-center gap-1.5 whitespace-nowrap">
-                  <i class="fa-solid fa-camera-rotate"></i><span id="v2CameraFacingText">후면</span>
-                </button>
-                <button type="button" id="v2RecordBtn" onclick="v2ToggleRecording()" disabled class="btn-tactile px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold disabled:opacity-40 flex items-center gap-1.5 whitespace-nowrap">
-                  <i class="fa-solid fa-circle text-[9px]"></i><span id="v2RecordBtnText">녹화 시작</span>
-                </button>
-                <button type="button" id="v2SnapBtn" onclick="v2SnapAndCount()" disabled class="btn-tactile px-3 py-2 rounded-xl bg-[#C5A059] hover:bg-[#B08B46] text-white text-xs font-extrabold disabled:opacity-40 flex items-center gap-1.5 whitespace-nowrap">
-                  <span>📸 지폐 세기</span>
-                </button>
-                <button type="button" id="v2AutoBtn" onclick="v2ToggleAutoCount()" aria-pressed="false" class="btn-tactile px-3 py-2 rounded-xl bg-white border-2 border-stone-300 text-stone-600 text-xs font-extrabold flex items-center gap-1.5 whitespace-nowrap">
-                  <span id="v2AutoDot" class="w-2 h-2 rounded-full bg-stone-300"></span><span id="v2AutoText">자동 계수 OFF</span>
-                </button>
-              </div>
-
-              <!-- 계수 방식 선택 (펼쳐서 한번에 / 한장씩 누적) -->
-              <div class="flex flex-wrap items-center gap-1.5 bg-white/80 border border-stone-200 rounded-xl p-1.5">
-                <button type="button" id="v2ModeSpreadBtn" onclick="v2SetCountMode('spread')" aria-pressed="true"
-                  class="flex-1 min-w-[120px] px-2.5 py-1.5 rounded-lg bg-stone-900 text-amber-300 text-[11px] font-extrabold transition">
-                  🃏 펼쳐서 한번에
-                </button>
-                <button type="button" id="v2ModeAddBtn" onclick="v2SetCountMode('add')" aria-pressed="false"
-                  class="flex-1 min-w-[120px] px-2.5 py-1.5 rounded-lg bg-transparent text-stone-600 hover:bg-stone-100 text-[11px] font-extrabold transition">
-                  ➕ 한장씩 누적
-                </button>
-                <button type="button" id="v2AccResetBtn" onclick="v2ResetAccumulated(false)"
-                  class="hidden px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-extrabold whitespace-nowrap">
-                  누적 0원 초기화
-                </button>
-              </div>
-
-              <!-- 뷰파인더 -->
-              <div id="v2Viewfinder" class="relative w-full max-w-[660px] mx-auto aspect-video bg-stone-900 rounded-2xl overflow-hidden border border-stone-800">
-                <video id="v2CameraVideo" class="w-full h-full object-cover hidden" autoplay playsinline muted></video>
-                <canvas id="v2CaptureCanvas" class="hidden"></canvas>
-                <div id="v2CameraPlaceholder" class="absolute inset-0 flex flex-col items-center justify-center text-center px-5 gap-2 text-stone-300">
-                  <i class="fa-solid fa-camera text-2xl text-stone-500"></i>
-                  <p id="v2CameraStatus" class="text-[11px] sm:text-xs font-semibold leading-relaxed">카메라를 켜면 여기에 실시간 화면이 표시됩니다.<br class="hidden sm:block"> 후면 카메라가 기본이며, 지폐를 펼쳐 비춰 주세요.</p>
-                </div>
-
-                <div id="v2RecBadge" class="hidden absolute top-2.5 left-2.5 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/65 backdrop-blur-sm text-white text-[11px] font-extrabold">
-                  <span class="w-2 h-2 rounded-full bg-rose-500 animate-pulse"></span>
-                  <span>REC</span><span id="v2RecTimer" class="font-mono">00:00</span>
-                </div>
-                <div id="v2FrameHint" class="hidden absolute bottom-2 inset-x-2 text-center">
-                  <span class="inline-block px-2 py-1 rounded-lg bg-black/50 text-white/85 text-[10px] font-semibold">지폐가 화면에 꽉 차게, 겹치지 않게 펼쳐 주세요</span>
-                </div>
-              </div>
-
-              <!-- 녹화 영상 저장 -->
-              <div id="v2RecSaveWrap" class="hidden rounded-2xl border border-stone-200 bg-white p-3 flex flex-wrap items-center justify-between gap-2">
-                <div class="min-w-0">
-                  <div class="text-[11px] font-extrabold text-stone-800 flex items-center gap-1.5"><i class="fa-solid fa-film text-amber-700"></i>녹화 영상 저장</div>
-                  <div id="v2RecSaveInfo" class="text-[10px] text-stone-500 mt-0.5 break-all">-</div>
-                </div>
-                <a id="v2RecDownload" href="#" download class="btn-tactile px-3 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-amber-300 text-[11px] font-extrabold flex items-center gap-1.5 whitespace-nowrap">
-                  <i class="fa-solid fa-download"></i>영상 다시 저장
-                </a>
-              </div>
-
-              <!-- 판독 결과 -->
-              <div id="v2AiResult" class="hidden rounded-2xl border-2 border-emerald-200 bg-emerald-50/70 p-3.5">
-                <div class="flex items-center justify-between gap-2">
-                  <span class="text-xs font-extrabold text-emerald-900 flex items-center gap-1.5"><i class="fa-solid fa-check-circle"></i>판독 결과</span>
-                  <span id="v2AiConfidence" class="text-[10px] font-bold text-emerald-700"></span>
-                </div>
-                <div id="v2AiBreakdown" class="mt-2 text-xs sm:text-sm font-bold text-stone-800 leading-relaxed">-</div>
-                <div class="mt-2 flex flex-wrap items-end justify-between gap-2">
-                  <div>
-                    <span class="text-[10px] font-bold text-stone-500">합계</span>
-                    <div id="v2AiTotal" class="text-xl sm:text-2xl font-black text-emerald-800 tracking-tight">0원</div>
-                  </div>
-                  <button type="button" onclick="v2ApplyLastResult(true)" class="btn-tactile px-3 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-extrabold whitespace-nowrap">
-                    이 금액을 접수 금액에 입력
-                  </button>
-                </div>
-              </div>
-
-              <!-- 오류/안내 -->
-              <div id="v2AiError" class="hidden rounded-2xl border-2 border-rose-200 bg-rose-50/80 p-3 text-[11px] sm:text-xs font-semibold text-rose-800 leading-relaxed"></div>
-              <div class="text-[10px] sm:text-[11px] text-stone-500 leading-relaxed">
-                ※ AI 판독은 참고용입니다. 접수 전 <strong>권종별 장수를 눈으로 한 번 더 확인</strong>해 주세요. 영상·사진은 저장되지 않고, 판독할 때만 Google Gemini API로 전송됩니다.
-              </div>
-            </div>
-          </div>
-
-<form id="cashGiftForm" onsubmit="handleFormSubmit(event)" class="mt-6 space-y-6">
+          <form id="cashGiftForm" onsubmit="handleFormSubmit(event)" class="mt-6 space-y-6">
             
             <!-- 1. 구분 선택 (신랑측, 신부측, 미구분) -->
             <div>
@@ -3010,11 +3049,14 @@
     }
 
     const V2_DENOMS = [
-      { value: 50000, label: '5만원' },
-      { value: 10000, label: '1만원' },
-      { value: 5000, label: '5천원' },
-      { value: 1000, label: '1천원' }
+      { value: 50000, label: '5만원', dot: '#e0b33c' },
+      { value: 10000, label: '1만원', dot: '#4fa86b' },
+      { value: 5000, label: '5천원', dot: '#d8752f' },
+      { value: 1000, label: '1천원', dot: '#4a7fd4' }
     ];
+
+    // 로컬(0원) 모션·안정 감지 파라미터
+    const V2_MOTION = { high: 0.045, low: 0.015, stableMs: 450, cooldownMs: 1600, intervalMs: 200 };
 
     function v2Won(n) {
       return Number(n || 0).toLocaleString('ko-KR') + '원';
@@ -3133,6 +3175,7 @@
         sessionStorage.setItem('merrydam_admin_desk_side', 'groom');
         enterWedding(tw);
         v2SyncBadges();
+        setTimeout(function () { try { v2SyncEnvelopeBadge(); } catch (e) {} }, 200);
       } catch (err) {
         console.warn('[v2] 테스트 모드 부팅 실패', err);
       }
@@ -3165,8 +3208,23 @@
       lastAutoSig: '',
       lastAutoAt: 0,
       lastObjectUrl: null,
-      mimeType: ''
+      mimeType: '',
+      // 모션·안정 감지
+      motion: { state: 'idle', lastMotionAt: 0, stableSince: 0, nextAt: 0, score: 0 },
+      motionPrev: null,
+      motionCanvas: null,
+      colorCanvas: null,
+      // 오버레이
+      overlayBoxes: [],
+      overlayGuess: null,
+      overlayPulse: 0,
+      overlayRaf: null,
+      overlayLastDraw: 0,
+      pendingGuess: null,
+      nextBusy: false,
+      statusResetTimer: null
     };
+
 
     function v2SetCountMode(mode) {
       V2_CAM.countMode = (mode === 'add') ? 'add' : 'spread';
@@ -3177,43 +3235,46 @@
       if (spreadBtn) {
         spreadBtn.setAttribute('aria-pressed', String(!isAdd));
         spreadBtn.className = !isAdd
-          ? 'flex-1 min-w-[120px] px-2.5 py-1.5 rounded-lg bg-stone-900 text-amber-300 text-[11px] font-extrabold transition'
-          : 'flex-1 min-w-[120px] px-2.5 py-1.5 rounded-lg bg-transparent text-stone-600 hover:bg-stone-100 text-[11px] font-extrabold transition';
+          ? 'px-2.5 py-1.5 rounded-lg bg-stone-900 text-amber-300 text-[11px] font-extrabold transition whitespace-nowrap'
+          : 'px-2.5 py-1.5 rounded-lg text-stone-600 hover:bg-stone-100 text-[11px] font-extrabold transition whitespace-nowrap';
       }
       if (addBtn) {
         addBtn.setAttribute('aria-pressed', String(isAdd));
         addBtn.className = isAdd
-          ? 'flex-1 min-w-[120px] px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-[11px] font-extrabold transition'
-          : 'flex-1 min-w-[120px] px-2.5 py-1.5 rounded-lg bg-transparent text-stone-600 hover:bg-stone-100 text-[11px] font-extrabold transition';
+          ? 'px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-[11px] font-extrabold transition whitespace-nowrap'
+          : 'px-2.5 py-1.5 rounded-lg text-stone-600 hover:bg-stone-100 text-[11px] font-extrabold transition whitespace-nowrap';
       }
       if (resetBtn) resetBtn.classList.toggle('hidden', !isAdd);
       V2_CAM.sawEmptySinceLastAdd = true;
       V2_CAM.lastAutoSig = '';
+      V2_CAM.motion.state = 'idle';
+      V2_CAM.motion.stableSince = 0;
       if (isAdd) {
         showToast('한장씩 누적 모드 — 지폐를 비출 때마다 금액이 더해집니다.', 'info');
         v2SetStatus('한장씩 누적 모드 · 지폐를 1장씩 넘겨 비춰 주세요.');
+        v2SetLiveHint('한장씩 누적 모드 · 지폐를 1장씩 비춰 주세요.');
       } else {
         showToast('펼쳐서 한번에 모드 — 화면에 보이는 전체 지폐를 한 번에 셉니다.', 'info');
         v2SetStatus('펼쳐서 한번에 모드 · 지폐를 펼쳐 비춰 주세요.');
+        v2SetLiveHint('지폐를 펼쳐 계수 존에 올리면 한 번에 읽습니다.');
       }
     }
+
 
     function v2ResetAccumulated(silent) {
       V2_CAM.accCounts = { 50000: 0, 10000: 0, 5000: 0, 1000: 0 };
       V2_CAM.accTotal = 0;
       V2_CAM.sawEmptySinceLastAdd = true;
       V2_CAM.lastAutoSig = '';
+      V2_CAM.overlayGuess = null;
       if (!silent) {
         v2ApplyAmountToForm(0);
-        const box = v2El('v2AiResult');
-        const breakdown = v2El('v2AiBreakdown');
-        const totalEl = v2El('v2AiTotal');
-        if (box) box.classList.add('hidden');
-        if (breakdown) breakdown.innerHTML = '';
-        if (totalEl) totalEl.textContent = '0원';
+        v2RenderEmptyResult('누적 금액을 0원으로 초기화했습니다.');
+        v2SetStatus('누적 금액을 0원으로 초기화했습니다.');
         showToast('누적 금액을 0원으로 초기화했습니다.', 'info');
       }
     }
+
 
     function v2ShowError(message) {
       const box = v2El('v2AiError');
@@ -3226,9 +3287,31 @@
       v2El('v2AiError')?.classList.add('hidden');
     }
 
-    function v2SetStatus(message) {
+    function v2SetStatus(message, tone) {
       const el = v2El('v2CameraStatus');
-      if (el) el.innerHTML = message;
+      if (!el) return;
+      el.innerHTML = message;
+      el.className = 'text-[11px] sm:text-xs font-semibold truncate ' + (
+        tone === 'moving' ? 'text-amber-600' :
+        tone === 'reading' ? 'text-amber-700' :
+        tone === 'ok' ? 'text-emerald-700' :
+        tone === 'error' ? 'text-rose-600' : 'text-stone-600');
+    }
+
+
+    function v2SetCameraBadge(on) {
+      const badge = v2El('v2CamBadge');
+      const dot = v2El('v2CamBadgeDot');
+      const txt = v2El('v2CamBadgeText');
+      if (badge) {
+        badge.className = on
+          ? 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-extrabold whitespace-nowrap border border-emerald-200'
+          : 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-stone-200/80 text-stone-600 text-[10px] font-extrabold whitespace-nowrap border border-stone-300/60';
+      }
+      if (dot) dot.className = on
+        ? 'w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse'
+        : 'w-1.5 h-1.5 rounded-full bg-stone-400';
+      if (txt) txt.textContent = on ? '카메라 연결됨' : '카메라 꺼짐';
     }
 
     function v2SetCameraButtons() {
@@ -3236,8 +3319,8 @@
       const openBtn = v2El('v2CameraOpenBtn');
       if (openBtn) {
         openBtn.innerHTML = on
-          ? '<i class="fa-solid fa-video-slash"></i><span>카메라 끄기</span>'
-          : '<i class="fa-solid fa-video"></i><span>카메라 켜기</span>';
+          ? '<i class="fa-solid fa-video-slash text-[10px]"></i><span>카메라 끄기</span>'
+          : '<i class="fa-solid fa-video text-[10px]"></i><span>카메라 켜기</span>';
       }
       ['v2CameraSwitchBtn', 'v2SnapBtn'].forEach(id => {
         const b = v2El(id);
@@ -3245,6 +3328,7 @@
       });
       const recBtn = v2El('v2RecordBtn');
       if (recBtn) recBtn.disabled = !on;
+      v2SetCameraBadge(on);
     }
 
     function v2SetRecordButtonUI() {
@@ -3252,14 +3336,17 @@
       const txt = v2El('v2RecordBtnText');
       if (btn) {
         btn.className = V2_CAM.recording
-          ? 'btn-tactile px-3 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-amber-300 text-xs font-extrabold disabled:opacity-40 flex items-center gap-1.5'
-          : 'btn-tactile px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold disabled:opacity-40 flex items-center gap-1.5';
+          ? 'btn-tactile px-3 py-1.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-amber-300 text-[11px] font-extrabold disabled:opacity-40 flex items-center gap-1.5'
+          : 'btn-tactile px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-extrabold disabled:opacity-40 flex items-center gap-1.5';
         btn.disabled = !V2_CAM.stream;
       }
       if (txt) txt.textContent = V2_CAM.recording ? '녹화 중지' : '녹화 시작';
       const badge = v2El('v2RecBadge');
       if (badge) badge.classList.toggle('hidden', !V2_CAM.recording);
+      const inline = v2El('v2RecTimerInline');
+      if (inline) inline.classList.toggle('hidden', !V2_CAM.recording);
     }
+
 
     async function v2OpenCamera() {
       if (V2_CAM.stream) { v2StopCamera(); return; }
@@ -3292,9 +3379,14 @@
         }
         placeholder?.classList.add('hidden');
         v2El('v2FrameHint')?.classList.remove('hidden');
+        v2OverlayStart();
+        v2StartMotionLoop();
+        V2_CAM.motion = { state: 'idle', lastMotionAt: 0, stableSince: 0, nextAt: 0, score: 0 };
+        V2_CAM.motionPrev = null;
         v2SetCameraButtons();
         v2SetRecordButtonUI();
-        v2SetStatus(`카메라 준비 완료 (${V2_CAM.facing === 'user' ? '전면' : '후면'}) · 지폐를 겹치지 않게 펼쳐 비춰 주세요.`);
+        v2SetStatus(V2_CAM.autoOn ? '지폐 추적 중 · 새 투입 확인 중...' : '카메라 준비 완료 · 자동 계수를 켜세요.', V2_CAM.autoOn ? 'ok' : undefined);
+        v2SyncAutoUI();
       } catch (err) {
         const name = (err && err.name) ? err.name : '';
         const guides = {
@@ -3319,6 +3411,12 @@
         V2_CAM.stream.getTracks().forEach(t => { try { t.stop(); } catch (e) {} });
       }
       V2_CAM.stream = null;
+      v2StopMotionLoop();
+      v2OverlayStop();
+      V2_CAM.overlayBoxes = [];
+      V2_CAM.overlayGuess = null;
+      V2_CAM.motion = { state: 'idle', lastMotionAt: 0, stableSince: 0, nextAt: 0, score: 0 };
+      V2_CAM.motionPrev = null;
       const video = v2El('v2CameraVideo');
       if (video) {
         try { video.pause(); } catch (e) {}
@@ -3329,8 +3427,11 @@
       v2El('v2FrameHint')?.classList.add('hidden');
       v2SetCameraButtons();
       v2SetRecordButtonUI();
-      v2SetStatus('카메라를 켜면 여기에 실시간 화면이 표시됩니다. 후면 카메라가 기본이며, 지폐를 펼쳐 비춰 주세요.');
+      v2UpdateMotionDot(0);
+      v2SetStatus('카메라를 켜면 여기에 실시간 화면이 표시됩니다.');
+      v2SetLiveHint('지폐를 계수 존에 올리면 자동으로 읽습니다.');
     }
+
 
     async function v2SwitchCamera() {
       if (!V2_CAM.stream) return;
@@ -3463,42 +3564,404 @@
       v2SetStatus('녹화를 중지했습니다. 아래 [영상 다시 저장]으로 언제든 기기에 저장할 수 있습니다.');
     }
 
-    function v2ToggleAutoCount() {
-      V2_CAM.autoOn = !V2_CAM.autoOn;
+    function v2SyncAutoUI() {
       const btn = v2El('v2AutoBtn');
       const dot = v2El('v2AutoDot');
       const txt = v2El('v2AutoText');
+      const live = v2El('v2LiveMode');
+      const on = !!V2_CAM.autoOn;
       if (btn) {
-        btn.setAttribute('aria-pressed', String(V2_CAM.autoOn));
-        btn.className = V2_CAM.autoOn
-          ? 'btn-tactile px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white border-2 border-emerald-700 text-xs font-extrabold flex items-center gap-1.5'
-          : 'btn-tactile px-3 py-2 rounded-xl bg-white border-2 border-stone-300 text-stone-600 text-xs font-extrabold flex items-center gap-1.5';
+        btn.setAttribute('aria-pressed', String(on));
+        btn.className = on
+          ? 'btn-tactile flex-1 sm:flex-none justify-center px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white border-2 border-emerald-700 text-[11px] font-extrabold flex items-center gap-1.5 whitespace-nowrap'
+          : 'btn-tactile flex-1 sm:flex-none justify-center px-3 py-1.5 rounded-xl bg-white border-2 border-stone-300 text-stone-600 text-[11px] font-extrabold flex items-center gap-1.5 whitespace-nowrap';
       }
-      if (dot) dot.className = V2_CAM.autoOn
-        ? 'w-2 h-2 rounded-full bg-emerald-200 animate-pulse'
-        : 'w-2 h-2 rounded-full bg-stone-300';
-      if (txt) txt.textContent = V2_CAM.autoOn ? '자동 계수 ON' : '자동 계수 OFF';
+      if (dot) dot.className = on ? 'w-2 h-2 rounded-full bg-emerald-200 animate-pulse' : 'w-2 h-2 rounded-full bg-stone-300';
+      if (txt) txt.textContent = on ? '자동 계수 ON' : '자동 계수 OFF';
+      if (live) {
+        live.textContent = on ? 'AUTO' : 'OFF';
+        live.className = on
+          ? 'px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[9px] font-extrabold border border-emerald-200'
+          : 'px-1.5 py-0.5 rounded-full bg-stone-100 text-stone-500 text-[9px] font-extrabold border border-stone-200';
+      }
+    }
 
+    function v2ToggleAutoCount() {
+      V2_CAM.autoOn = !V2_CAM.autoOn;
+      V2_CAM.motion.state = 'idle';
+      V2_CAM.motion.stableSince = 0;
+      V2_CAM.motion.nextAt = 0;
+      v2SyncAutoUI();
       if (V2_CAM.autoOn) {
-        v2StartAutoLoop();
-        showToast('자동 계수 ON — 3초마다 프레임을 읽어 지폐가 보이면 금액을 입력합니다.', 'info');
+        if (!V2_CAM.stream) {
+          showToast('자동 계수 ON — [카메라 켜기]를 누르면 지폐가 놓일 때마다 자동으로 읽습니다.', 'info');
+        } else if (!v2GetApiKey()) {
+          showToast('자동 계수 ON — [AI 설정]에서 Gemini 키를 등록하면 바로 시작됩니다.', 'warning');
+          v2SetStatus('AI 설정에서 Gemini 키를 등록해 주세요.', 'error');
+        } else {
+          showToast('자동 계수 ON — 지폐를 놓고 손을 빼면 0.5초 안에 자동으로 읽습니다.', 'success');
+          v2SetStatus('지폐 추적 중 · 새 투입 확인 중...', 'ok');
+        }
+        v2SetLiveHint('지폐 추적 중 · 새 투입 확인 중...');
       } else {
-        v2StopAutoLoop();
-        showToast('자동 계수를 껐습니다.', 'info');
+        showToast('자동 계수를 껐습니다. [한 번 세기]로 직접 판독할 수 있습니다.', 'info');
+        v2SetStatus(V2_CAM.stream ? '카메라 준비 완료 · 자동 계수를 켜세요.' : '카메라를 켜면 실시간 계수가 시작됩니다.');
+        v2SetLiveHint('지폐를 계수 존에 올리면 자동으로 읽습니다.');
       }
     }
 
-    function v2StartAutoLoop() {
-      v2StopAutoLoop();
-      V2_CAM.autoTimerId = setInterval(() => {
-        if (!V2_CAM.autoOn || !V2_CAM.stream || V2_CAM.busy) return;
-        v2AnalyzeCurrentFrame({ auto: true }).catch(() => {});
-      }, 3000);
+    // ── 모션 감지 루프 (200ms · 로컬 계산 · API 비용 0원) ─────────
+    function v2StartMotionLoop() {
+      v2StopMotionLoop();
+      V2_CAM.autoTimerId = setInterval(v2MotionTick, V2_MOTION.intervalMs);
     }
 
-    function v2StopAutoLoop() {
+    function v2StopMotionLoop() {
       if (V2_CAM.autoTimerId) { clearInterval(V2_CAM.autoTimerId); V2_CAM.autoTimerId = null; }
     }
+
+    // 이전 함수명 호환
+    function v2StartAutoLoop() { v2StartMotionLoop(); }
+    function v2StopAutoLoop() { v2StopMotionLoop(); }
+
+    function v2MotionSample() {
+      const video = v2El('v2CameraVideo');
+      if (!video || !video.videoWidth) return null;
+      const W = 64, H = 36;
+      let c = V2_CAM.motionCanvas;
+      if (!c) { c = document.createElement('canvas'); c.width = W; c.height = H; V2_CAM.motionCanvas = c; }
+      const ctx = c.getContext('2d', { willReadFrequently: true });
+      if (!ctx) return null;
+      try { ctx.drawImage(video, 0, 0, W, H); } catch (e) { return null; }
+      let data;
+      try { data = ctx.getImageData(0, 0, W, H).data; } catch (e) { return null; }
+      const gray = new Uint8ClampedArray(W * H);
+      for (let i = 0, p = 0; i < data.length; i += 4, p++) {
+        gray[p] = (data[i] * 0.299 + data[i + 1] * 0.587 + data[i + 2] * 0.114);
+      }
+      const prev = V2_CAM.motionPrev;
+      V2_CAM.motionPrev = gray;
+      if (!prev) return { score: 0 };
+      let changed = 0;
+      for (let i = 0; i < gray.length; i++) {
+        if (Math.abs(gray[i] - prev[i]) > 14) changed++;
+      }
+      return { score: changed / gray.length };
+    }
+
+    function v2UpdateMotionDot(score) {
+      const dot = v2El('v2MotionDot');
+      if (!dot) return;
+      if (!V2_CAM.stream) dot.className = 'w-2 h-2 rounded-full bg-stone-300 flex-shrink-0';
+      else if (score > V2_MOTION.high) dot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse flex-shrink-0';
+      else if (score > V2_MOTION.low) dot.className = 'w-2 h-2 rounded-full bg-emerald-400 flex-shrink-0';
+      else dot.className = 'w-2 h-2 rounded-full bg-emerald-500 flex-shrink-0';
+    }
+
+    function v2MotionTick() {
+      if (!V2_CAM.stream) return;
+      const sample = v2MotionSample();
+      if (!sample) return;
+      const score = sample.score || 0;
+      const m = V2_CAM.motion;
+      m.score = score;
+      v2UpdateMotionDot(score);
+      if (score > V2_MOTION.high) V2_CAM.overlayPulse = 1;
+      if (!V2_CAM.autoOn || V2_CAM.busy) return;
+      const now = Date.now();
+
+      if (score > V2_MOTION.high) {
+        if (m.state !== 'moving') {
+          m.state = 'moving';
+          m.stableSince = 0;
+          v2SetStatus('지폐 움직임 감지...', 'moving');
+          v2SetLiveHint('지폐 움직임 감지...', 'moving');
+        }
+        m.lastMotionAt = now;
+        return;
+      }
+
+      if (m.state === 'moving') {
+        // 급격한 움직임이 0.45초 이상 없으면 '손이 빠지고 안정된 것'으로 봅니다.
+        if (score > V2_MOTION.high) {
+          m.stableSince = 0;
+          m.lastMotionAt = now;
+          return;
+        }
+        if (!m.stableSince) m.stableSince = now;
+        const stableFor = now - m.stableSince;
+        if (stableFor >= V2_MOTION.stableMs && now >= m.nextAt) {
+          m.state = 'settled';
+          m.stableSince = 0;
+          m.nextAt = now + V2_MOTION.cooldownMs;
+          v2TriggerAutoRead();
+        } else if (stableFor >= 120) {
+          v2SetStatus('손이 빠졌습니다 · 안정 확인 중...', 'reading');
+        }
+      }
+    }
+
+    // 계수 존 안 지폐 색상으로 권종을 0.1초 안에 추정 (5만=노랑, 1만=초록, 5천=주황, 1천=파랑)
+    const V2_COLOR_RULES = [
+      { denom: 50000, name: '5만원', h: [34, 68], s: 0.26, l: [0.28, 0.90] },
+      { denom: 10000, name: '1만원', h: [70, 168], s: 0.13, l: [0.16, 0.90] },
+      { denom: 5000, name: '5천원', h: [4, 33], s: 0.40, l: [0.22, 0.74] },
+      { denom: 1000, name: '1천원', h: [170, 258], s: 0.18, l: [0.16, 0.88] }
+    ];
+
+    function v2EstimateDenom() {
+      const video = v2El('v2CameraVideo');
+      if (!video || !video.videoWidth) return null;
+      const W = 128, H = 72;
+      let c = V2_CAM.colorCanvas;
+      if (!c) { c = document.createElement('canvas'); c.width = W; c.height = H; V2_CAM.colorCanvas = c; }
+      const ctx = c.getContext('2d', { willReadFrequently: true });
+      if (!ctx) return null;
+      try { ctx.drawImage(video, 0, 0, W, H); } catch (e) { return null; }
+      let data;
+      try { data = ctx.getImageData(0, 0, W, H).data; } catch (e) { return null; }
+
+      const x0 = Math.round(W * 0.10), x1 = Math.round(W * 0.90);
+      const y0 = Math.round(H * 0.12), y1 = Math.round(H * 0.92);
+      const stats = {};
+      let total = 0;
+      for (let y = y0; y < y1; y++) {
+        for (let x = x0; x < x1; x++) {
+          const i = (y * W + x) * 4;
+          const r = data[i] / 255, g = data[i + 1] / 255, b = data[i + 2] / 255;
+          const max = Math.max(r, g, b), min = Math.min(r, g, b);
+          const l = (max + min) / 2;
+          const d = max - min;
+          if (l < 0.10 || l > 0.94 || d < 0.02) continue;
+          const sat = d / (1 - Math.abs(2 * l - 1) || 1);
+          if (sat < 0.12) continue;
+          let h;
+          if (max === r) h = ((g - b) / d) % 6;
+          else if (max === g) h = (b - r) / d + 2;
+          else h = (r - g) / d + 4;
+          h = (h * 60 + 360) % 360;
+          total++;
+          for (let k = 0; k < V2_COLOR_RULES.length; k++) {
+            const rule = V2_COLOR_RULES[k];
+            if (h < rule.h[0] || h > rule.h[1]) continue;
+            if (sat < rule.s) continue;
+            if (l < rule.l[0] || l > rule.l[1]) continue;
+            const st = stats[rule.denom] || (stats[rule.denom] = { n: 0, minX: W, maxX: 0, minY: H, maxY: 0 });
+            st.n++;
+            if (x < st.minX) st.minX = x;
+            if (x > st.maxX) st.maxX = x;
+            if (y < st.minY) st.minY = y;
+            if (y > st.maxY) st.maxY = y;
+            break;
+          }
+        }
+      }
+      if (!total) return null;
+      let best = null;
+      Object.keys(stats).forEach(k => {
+        const st = stats[k];
+        if (!best || st.n > best.n) best = { denom: Number(k), n: st.n, minX: st.minX, maxX: st.maxX, minY: st.minY, maxY: st.maxY };
+      });
+      if (!best || best.n < 24) return null;
+      const ratio = best.n / total;
+      if (ratio < 0.06) return null;
+      const rule = V2_COLOR_RULES.find(r => r.denom === best.denom) || { name: '' };
+      const padX = (best.maxX - best.minX) * 0.10 + 2;
+      const padY = (best.maxY - best.minY) * 0.10 + 2;
+      const bx1 = Math.max(0, best.minX - padX), bx2 = Math.min(W, best.maxX + padX);
+      const by1 = Math.max(0, best.minY - padY), by2 = Math.min(H, best.maxY + padY);
+      return {
+        denom: best.denom,
+        name: rule.name,
+        ratio: ratio,
+        box: [(by1 / H) * 1000, (bx1 / W) * 1000, (by2 / H) * 1000, (bx2 / W) * 1000]
+      };
+    }
+
+    function v2FlashShutter() {
+      const el = v2El('v2ShutterFlash');
+      if (!el) return;
+      el.classList.remove('v2-flash');
+      void el.offsetWidth;
+      el.classList.add('v2-flash');
+    }
+
+    async function v2TriggerAutoRead() {
+      if (!V2_CAM.autoOn || V2_CAM.busy) return;
+      if (!v2GetApiKey()) {
+        v2SetStatus('AI 설정에서 Gemini 키를 등록하면 자동 계수가 시작됩니다.', 'error');
+        return;
+      }
+      const guess = v2EstimateDenom();
+      V2_CAM.pendingGuess = guess;
+      if (guess) {
+        V2_CAM.overlayGuess = { box: guess.box, name: guess.name, denom: guess.denom };
+        v2SetStatus(`판독 중 (추정 ${guess.name})...`, 'reading');
+        v2SetLiveHint(`판독 중 (추정 ${guess.name})...`, 'reading');
+      } else {
+        v2SetStatus('판독 중...', 'reading');
+        v2SetLiveHint('판독 중...', 'reading');
+      }
+      v2DrawOverlay();
+      await v2AnalyzeCurrentFrame({ auto: true, guess: guess });
+      V2_CAM.overlayGuess = null;
+      V2_CAM.pendingGuess = null;
+      if (V2_CAM.stream && V2_CAM.autoOn) {
+        if (V2_CAM.statusResetTimer) clearTimeout(V2_CAM.statusResetTimer);
+        V2_CAM.statusResetTimer = setTimeout(() => {
+          if (!V2_CAM.busy && V2_CAM.autoOn && V2_CAM.stream) {
+            v2SetStatus('지폐 추적 중 · 새 투입 확인 중...', 'ok');
+            const hasAmount = !!(V2_CAM.lastResult && V2_CAM.lastResult.total > 0);
+            v2SetLiveHint(hasAmount ? '금액을 확인하고 [다음 봉투]를 누르면 접수됩니다.' : '지폐 추적 중 · 새 투입 확인 중...', hasAmount ? 'ok' : undefined);
+          }
+        }, 2600);
+      }
+    }
+
+    // ── 오버레이 캔버스 그리기 ────────────────────────────────────
+    function v2OverlayMetrics() {
+      const c = v2El('v2OverlayCanvas');
+      if (!c) return null;
+      const rect = c.getBoundingClientRect();
+      if (!rect.width || !rect.height) return null;
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const pw = Math.round(rect.width * dpr), ph = Math.round(rect.height * dpr);
+      if (c.width !== pw || c.height !== ph) { c.width = pw; c.height = ph; }
+      const ctx = c.getContext('2d');
+      if (!ctx) return null;
+      return { ctx: ctx, w: rect.width, h: rect.height, dpr: dpr };
+    }
+
+    function v2RoundRectPath(ctx, x, y, w, h, r) {
+      const rr = Math.max(0, Math.min(r, w / 2, h / 2));
+      ctx.beginPath();
+      ctx.moveTo(x + rr, y);
+      ctx.arcTo(x + w, y, x + w, y + h, rr);
+      ctx.arcTo(x + w, y + h, x, y + h, rr);
+      ctx.arcTo(x, y + h, x, y, rr);
+      ctx.arcTo(x, y, x + w, y, rr);
+      ctx.closePath();
+    }
+
+    function v2DrawBox(ctx, b, index, provisional, W, H, labelRects) {
+      if (!b || !b.box) return;
+      const y1 = b.box[0], x1 = b.box[1], y2 = b.box[2], x2 = b.box[3];
+      const bx = (x1 / 1000) * W, by = (y1 / 1000) * H;
+      const bw = Math.max(1, ((x2 - x1) / 1000) * W), bh = Math.max(1, ((y2 - y1) / 1000) * H);
+      if (bw < 8 || bh < 8) return;
+      const color = provisional ? '#fbbf24' : '#34d399';
+
+      ctx.save();
+      if (!provisional) { ctx.shadowColor = 'rgba(52,211,153,.55)'; ctx.shadowBlur = 12; }
+      ctx.fillStyle = provisional ? 'rgba(251,191,36,.10)' : 'rgba(52,211,153,.13)';
+      ctx.strokeStyle = color;
+      ctx.lineWidth = provisional ? 1.8 : 2.4;
+      if (provisional) ctx.setLineDash([6, 5]);
+      v2RoundRectPath(ctx, bx, by, bw, bh, 12);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+
+      const denomText = b.denom ? (Number(b.denom).toLocaleString('ko-KR') + '원') : '';
+      const head = provisional ? ('추정 ' + (b.name || denomText || '지폐')) : ('#' + index);
+      const tail = provisional ? '확인 중' : ((denomText || '지폐') + ' · 판독 안정');
+      const fs = W < 460 ? 9 : 10;
+      ctx.save();
+      ctx.textBaseline = 'middle';
+      ctx.font = '800 ' + fs + 'px "Pretendard","Noto Sans KR",system-ui,sans-serif';
+      const headW = ctx.measureText(head).width;
+      ctx.font = '700 ' + fs + 'px "Pretendard","Noto Sans KR",system-ui,sans-serif';
+      const tailW = ctx.measureText(tail).width;
+      const padX = 6, pillH = 18, gap = 5;
+      const pillW = Math.min(W - 4, headW + tailW + padX * 2 + gap);
+      const px = Math.max(2, Math.min(bx, W - pillW - 2));
+      let py = Math.max(2, by - pillH - 4);
+      // 라벨이 서로 겹치면 아래로 한 줄씩 밀어 가독성 유지
+      if (Array.isArray(labelRects)) {
+        for (let tries = 0; tries < 3; tries++) {
+          const hit = labelRects.some(r => px < r.x + r.w && px + pillW > r.x && py < r.y + r.h && py + pillH > r.y);
+          if (!hit) break;
+          py += pillH + 3;
+        }
+        labelRects.push({ x: px, y: py, w: pillW, h: pillH });
+      }
+      ctx.fillStyle = 'rgba(9,14,20,.90)';
+      v2RoundRectPath(ctx, px, py, pillW, pillH, 5);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '800 ' + fs + 'px "Pretendard","Noto Sans KR",system-ui,sans-serif';
+      ctx.fillText(head, px + padX, py + pillH / 2 + 0.5);
+      ctx.fillStyle = provisional ? '#fcd34d' : '#6ee7b7';
+      ctx.font = '700 ' + fs + 'px "Pretendard","Noto Sans KR",system-ui,sans-serif';
+      ctx.fillText(tail, px + padX + headW + gap, py + pillH / 2 + 0.5);
+      ctx.restore();
+    }
+
+    function v2DrawOverlay() {
+      const m = v2OverlayMetrics();
+      if (!m) return;
+      const ctx = m.ctx, W = m.w, H = m.h;
+      ctx.setTransform(m.dpr, 0, 0, m.dpr, 0, 0);
+      ctx.clearRect(0, 0, W, H);
+      if (!V2_CAM.stream) return;
+
+      const gx = W * 0.06, gy = H * 0.10, gw = W * 0.88, gh = H * 0.80;
+      const pulse = V2_CAM.overlayPulse;
+
+      ctx.save();
+      ctx.setLineDash([7, 7]);
+      ctx.lineWidth = 1.4;
+      ctx.strokeStyle = pulse > 0.3 ? 'rgba(52,211,153,.85)' : 'rgba(255,255,255,.34)';
+      v2RoundRectPath(ctx, gx, gy, gw, gh, 16);
+      ctx.stroke();
+      ctx.restore();
+
+      const bl = 16;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(52,211,153,' + (0.32 + 0.55 * pulse).toFixed(3) + ')';
+      ctx.lineWidth = 2.6;
+      ctx.lineCap = 'round';
+      [[gx, gy, 1, 1], [gx + gw, gy, -1, 1], [gx, gy + gh, 1, -1], [gx + gw, gy + gh, -1, -1]].forEach(pt => {
+        ctx.beginPath();
+        ctx.moveTo(pt[0], pt[1] + pt[3] * bl);
+        ctx.lineTo(pt[0], pt[1]);
+        ctx.lineTo(pt[0] + pt[2] * bl, pt[1]);
+        ctx.stroke();
+      });
+      ctx.restore();
+
+      const labelRects = [];
+      V2_CAM.overlayBoxes.forEach((b, i) => v2DrawBox(ctx, b, i + 1, false, W, H, labelRects));
+      if (V2_CAM.overlayGuess) v2DrawBox(ctx, V2_CAM.overlayGuess, 0, true, W, H, labelRects);
+    }
+
+    function v2OverlayStart() {
+      if (V2_CAM.overlayRaf) return;
+      const tick = (ts) => {
+        V2_CAM.overlayRaf = requestAnimationFrame(tick);
+        if (!V2_CAM.stream) return;
+        if (V2_CAM.overlayPulse > 0) V2_CAM.overlayPulse = Math.max(0, V2_CAM.overlayPulse - 0.035);
+        if (ts - V2_CAM.overlayLastDraw < 60) return;
+        V2_CAM.overlayLastDraw = ts;
+        v2DrawOverlay();
+      };
+      V2_CAM.overlayRaf = requestAnimationFrame(tick);
+    }
+
+    function v2OverlayStop() {
+      if (V2_CAM.overlayRaf) { cancelAnimationFrame(V2_CAM.overlayRaf); V2_CAM.overlayRaf = null; }
+      const c = v2El('v2OverlayCanvas');
+      if (!c) return;
+      const ctx = c.getContext('2d');
+      if (ctx) { try { ctx.clearRect(0, 0, c.width, c.height); } catch (e) {} }
+    }
+
+    function v2SetOverlayBoxes(boxes, keepGuess) {
+      V2_CAM.overlayBoxes = Array.isArray(boxes) ? boxes : [];
+      if (!keepGuess) V2_CAM.overlayGuess = null;
+      v2DrawOverlay();
+    }
+
 
     async function v2SnapAndCount() {
       if (!V2_CAM.stream) { showToast('먼저 [카메라 켜기]를 눌러 주세요.', 'warning'); return; }
@@ -3522,69 +3985,82 @@
       return dataUrl.indexOf(',') >= 0 ? dataUrl.split(',')[1] : null;
     }
 
-    async function v2AnalyzeCurrentFrame({ auto }) {
+    async function v2AnalyzeCurrentFrame({ auto, guess }) {
       if (V2_CAM.busy) return;
       const key = v2GetApiKey();
       if (!key) {
-        v2OpenAiKeyModal();
-        v2ShowError('Gemini API 키를 먼저 등록해 주세요. [AI 설정]에서 본인 키를 1회 입력하면 이 브라우저에만 저장됩니다.');
+        if (!auto) {
+          v2OpenAiKeyModal();
+          v2ShowError('Gemini API 키를 먼저 등록해 주세요. [AI 설정]에서 본인 키를 1회 입력하면 이 브라우저에만 저장됩니다.');
+        } else {
+          v2SetStatus('AI 설정에서 Gemini 키를 등록하면 자동 계수가 시작됩니다.', 'error');
+        }
         return;
       }
       const base64 = v2CaptureFrameBase64();
       if (!base64) {
-        v2ShowError('카메라 화면을 캡처하지 못했습니다. 카메라가 켜져 있는지 확인해 주세요.');
+        if (!auto) v2ShowError('카메라 화면을 캡처하지 못했습니다. 카메라가 켜져 있는지 확인해 주세요.');
         return;
       }
 
+      v2FlashShutter();
       V2_CAM.busy = true;
       const snapBtn = v2El('v2SnapBtn');
       const originalHtml = snapBtn ? snapBtn.innerHTML : '';
       if (snapBtn) {
         snapBtn.disabled = true;
-        snapBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i><span>판독 중...</span>';
+        snapBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i><span>판독 중</span>';
       }
-      v2SetStatus(auto ? '자동 계수 중... (3초 주기)' : 'Gemini Vision으로 지폐를 판독하는 중...');
+      if (!auto) {
+        v2SetStatus(guess ? `판독 중 (추정 ${guess.name})...` : 'Gemini Vision으로 지폐를 판독하는 중...', 'reading');
+        v2SetLiveHint(guess ? `판독 중 (추정 ${guess.name})...` : '판독 중...', 'reading');
+      }
+      const t0 = (window.performance && performance.now) ? performance.now() : Date.now();
 
       try {
         const result = await v2AnalyzeWithGemini(base64, key);
         v2ClearError();
+        result.latencyMs = Math.round(((window.performance && performance.now) ? performance.now() : Date.now()) - t0);
         if (V2_CAM.countMode === 'add') {
-          if (auto) {
-            v2ApplyAutoAddResult(result);
-          } else {
-            v2AddAndApplyResult(result, true);
-          }
+          if (auto) v2ApplyAutoAddResult(result);
+          else v2AddAndApplyResult(result, true);
         } else {
           v2RenderResult(result);
           if (auto) v2ApplyAutoResult(result);
           else v2ApplyLastResult(false);
         }
       } catch (err) {
+        V2_CAM.overlayGuess = null;
         v2ShowError((err && err.message) ? err.message : '지폐 판독에 실패했습니다.');
-        if (!auto) v2SetStatus('판독에 실패했습니다. 잠시 후 다시 시도해 주세요.');
+        v2SetStatus('판독에 실패했습니다. 잠시 후 다시 시도해 주세요.', 'error');
+        v2SetLiveHint('판독에 실패했습니다. 잠시 후 다시 시도해 주세요.');
       } finally {
         V2_CAM.busy = false;
         if (snapBtn) {
           snapBtn.disabled = !V2_CAM.stream;
-          snapBtn.innerHTML = originalHtml || '<i class="fa-solid fa-camera"></i><span>📸 지폐 세기</span>';
+          snapBtn.innerHTML = originalHtml || '<i class="fa-solid fa-camera text-[10px]"></i><span>한 번 세기</span>';
         }
-        if (V2_CAM.stream && !V2_CAM.recording && !auto) {
-          v2SetStatus('카메라 준비 완료 · 지폐를 펼쳐 비추고 📸 지폐 세기를 누르세요.');
+        if (V2_CAM.stream && !auto) {
+          v2SetStatus('카메라 준비 완료 · 자동 계수를 켜세요.');
         }
       }
     }
 
+
     const V2_GEMINI_PROMPT = [
       '당신은 결혼식 축의대에서 한국 지폐를 세는 도우미입니다.',
       '이미지에 보이는 한국 지폐의 권종별 장수를 세어 JSON으로만 답하세요.',
-      '권종: 오만원권(50000), 만원권(10000), 오천원권(5000), 천원권(1000).',
+      '권종: 오만원권(50000, 노랑/황토), 만원권(10000, 초록), 오천원권(5000, 주황/적갈), 천원권(1000, 파랑).',
       '규칙:',
       '1) 지폐가 겹쳐 일부만 보이면 보이는 장수만 세고 note에 "겹침 의심"이라고 적으세요.',
-      '2) 지폐가 없거나 화면이 흐리면 모든 counts를 0, total을 0으로 답하세요.',
-      '3) 수표, 상품권, 외화, 카드, 봉투는 지폐로 세지 마세요.',
+      '2) 지폐가 없거나 화면이 흐리면 모든 counts를 0, total을 0, boxes를 빈 배열로 답하세요.',
+      '3) 수표, 상품권, 외화, 카드, 봉투, 손은 지폐로 세지 마세요.',
       '4) total은 counts로 계산한 합계와 반드시 같아야 합니다.',
       '5) confidence는 0~1 사이 숫자로 답하세요.',
-      '응답 형식: {"counts":{"50000":0,"10000":0,"5000":0,"1000":0},"total":0,"confidence":0.0,"note":""}'
+      '6) 화면에 보이는 지폐마다 boxes에 위치를 적으세요. box는 [ymin, xmin, ymax, xmax] 형식의 0~1000 정규화 좌표입니다.',
+      '7) label은 "#1 50,000원" 형식으로 적고, denom에는 권종 숫자(50000/10000/5000/1000)를 넣으세요.',
+      '8) boxes의 순서는 왼쪽 위부터 읽는 순서로 하세요.',
+      '응답 형식: {"counts":{"50000":0,"10000":0,"5000":0,"1000":0},"total":0,"confidence":0.0,"note":"","boxes":[{"denom":50000,"box":[120,340,620,700],"label":"#1 50,000원"}]}'
     ].join('\n');
 
     async function v2AnalyzeWithGemini(base64, key) {
@@ -3599,7 +4075,7 @@
         generationConfig: {
           temperature: 0,
           topP: 0.1,
-          maxOutputTokens: 800,
+          maxOutputTokens: 1200,
           responseMimeType: 'application/json',
           responseSchema: {
             type: 'OBJECT',
@@ -3616,7 +4092,19 @@
               },
               total: { type: 'INTEGER' },
               confidence: { type: 'NUMBER' },
-              note: { type: 'STRING' }
+              note: { type: 'STRING' },
+              boxes: {
+                type: 'ARRAY',
+                items: {
+                  type: 'OBJECT',
+                  properties: {
+                    denom: { type: 'INTEGER' },
+                    box: { type: 'ARRAY', items: { type: 'NUMBER' } },
+                    label: { type: 'STRING' }
+                  },
+                  required: ['denom', 'box']
+                }
+              }
             },
             required: ['counts', 'total']
           }
@@ -3702,6 +4190,24 @@
       return null;
     }
 
+    function v2NormalizeBoxes(rawBoxes) {
+      if (!Array.isArray(rawBoxes)) return [];
+      const out = [];
+      rawBoxes.forEach(item => {
+        if (!item || typeof item !== 'object') return;
+        const arr = Array.isArray(item.box) ? item.box.map(Number) : null;
+        if (!arr || arr.length !== 4 || arr.some(n => !Number.isFinite(n))) return;
+        const ymin = Math.max(0, Math.min(1000, arr[0]));
+        const xmin = Math.max(0, Math.min(1000, arr[1]));
+        const ymax = Math.max(0, Math.min(1000, arr[2]));
+        const xmax = Math.max(0, Math.min(1000, arr[3]));
+        const box = [Math.min(ymin, ymax), Math.min(xmin, xmax), Math.max(ymin, ymax), Math.max(xmin, xmax)];
+        if (box[2] - box[0] < 8 || box[3] - box[1] < 8) return;
+        out.push({ denom: v2DenomOfKey(item.denom) || 0, box: box, label: String(item.label || '') });
+      });
+      return out.slice(0, 24);
+    }
+
     function v2NormalizeResult(raw) {
       const src = (raw && typeof raw === 'object' && raw.counts && typeof raw.counts === 'object') ? raw.counts : {};
       const counts = { 50000: 0, 10000: 0, 5000: 0, 1000: 0 };
@@ -3718,41 +4224,99 @@
       else if (total > 0) total = Math.max(0, total);
 
       return {
-        counts,
-        total,
-        computed,
+        counts: counts,
+        total: total,
+        computed: computed,
         confidence: Number(raw && raw.confidence),
-        note: String((raw && raw.note) || '')
+        note: String((raw && raw.note) || ''),
+        boxes: v2NormalizeBoxes(raw && raw.boxes)
       };
+    }
+
+
+    function v2AnimateNumber(el, to) {
+      if (!el) return;
+      const target = Math.max(0, Math.round(Number(to) || 0));
+      const from = Number(el.dataset.value || '0') || 0;
+      el.dataset.value = String(target);
+      if (from === target) { el.textContent = target.toLocaleString('ko-KR') + '원'; return; }
+      const dur = 420;
+      const t0 = (window.performance && performance.now) ? performance.now() : Date.now();
+      const step = (now) => {
+        const t = Math.min(1, (now - t0) / dur);
+        const eased = 1 - Math.pow(1 - t, 3);
+        const v = Math.round(from + (target - from) * eased);
+        el.textContent = v.toLocaleString('ko-KR') + '원';
+        if (t < 1) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    }
+
+    function v2SetLiveHint(text, tone) {
+      const el = v2El('v2LiveHint');
+      if (!el) return;
+      el.textContent = text;
+      el.className = 'mt-2 text-[10px] sm:text-[11px] font-semibold leading-relaxed ' + (
+        tone === 'reading' || tone === 'moving' ? 'text-amber-600' :
+        tone === 'ok' ? 'text-emerald-700' : 'text-stone-500');
+    }
+
+    function v2UpdateNextBtnState(amount) {
+      const btn = v2El('v2NextEnvelopeBtn');
+      if (!btn) return;
+      btn.classList.toggle('opacity-70', !(Number(amount) > 0));
     }
 
     function v2RenderResult(result) {
       V2_CAM.lastResult = result;
-      const box = v2El('v2AiResult');
-      const breakdown = v2El('v2AiBreakdown');
       const totalEl = v2El('v2AiTotal');
+      const chips = v2El('v2AiBreakdown');
       const confEl = v2El('v2AiConfidence');
-      if (box) box.classList.remove('hidden');
+      const parts = V2_DENOMS.filter(d => result.counts[d.value] > 0);
 
-      const parts = V2_DENOMS.filter(d => result.counts[d.value] > 0)
-        .map(d => `${d.label} × ${result.counts[d.value]}장`);
+      v2AnimateNumber(totalEl, result.total);
 
-      if (breakdown) {
-        if (parts.length) {
-          breakdown.innerHTML = parts
-            .map(p => `<span class="inline-block mr-1.5 mb-1 px-2 py-1 rounded-lg bg-white border border-emerald-200">${p}</span>`)
-            .join(' ') + (result.note ? `<div class="mt-1 text-[11px] font-semibold text-amber-800">메모: ${v2Escape(result.note)}</div>` : '');
-        } else {
-          breakdown.innerHTML = `<span class="text-stone-500">지폐가 감지되지 않았습니다${result.note ? ' (' + v2Escape(result.note) + ')' : ''}.</span>`;
-        }
+      if (chips) {
+        chips.innerHTML = parts.length
+          ? parts.map(d => `<span class="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-stone-50 border border-stone-200 text-[11px] font-extrabold text-stone-700"><span class="w-1.5 h-1.5 rounded-full flex-shrink-0" style="background:${d.dot}"></span>${d.value.toLocaleString('ko-KR')}원 × ${result.counts[d.value]}장</span>`).join('')
+          : `<span class="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-stone-50 border border-dashed border-stone-300 text-[11px] font-bold text-stone-400">권종 없음</span>`;
       }
-      if (totalEl) totalEl.textContent = v2Won(result.total);
+
       if (confEl) {
-        confEl.textContent = Number.isFinite(result.confidence)
-          ? `신뢰도 ${Math.round(Math.min(1, Math.max(0, result.confidence)) * 100)}%`
+        confEl.innerHTML = result.total > 0
+          ? `<span class="inline-flex items-center gap-1"><i class="fa-solid fa-circle-check text-[10px]"></i>판독 안정${Number.isFinite(result.confidence) ? ' · 신뢰도 ' + Math.round(Math.min(1, Math.max(0, result.confidence)) * 100) + '%' : ''}</span>`
           : '';
       }
+
+      if (result.total > 0) {
+        v2El('v2FrameHint')?.classList.add('hidden');
+        v2SetStatus(`${v2Won(result.total)} · 판독 안정`, 'ok');
+        v2SetLiveHint(result.note ? ('메모: ' + result.note) : '금액을 확인하고 [다음 봉투]를 누르면 접수됩니다.', 'ok');
+      } else {
+        v2SetStatus('지폐가 감지되지 않았습니다.', 'moving');
+        v2SetLiveHint('지폐가 감지되지 않았습니다. 계수 존 안에 펼쳐 주세요.');
+      }
+
+      let boxes = result.boxes || [];
+      if (!boxes.length && result.total > 0 && V2_CAM.pendingGuess && result.counts[V2_CAM.pendingGuess.denom] > 0) {
+        boxes = [{ denom: V2_CAM.pendingGuess.denom, box: V2_CAM.pendingGuess.box, name: V2_CAM.pendingGuess.name }];
+      }
+      v2SetOverlayBoxes(boxes, false);
+      v2UpdateNextBtnState(result.total);
     }
+
+    function v2RenderEmptyResult(hintText) {
+      const totalEl = v2El('v2AiTotal');
+      if (totalEl) { totalEl.dataset.value = '0'; totalEl.textContent = '0원'; }
+      const chips = v2El('v2AiBreakdown');
+      if (chips) chips.innerHTML = '';
+      const confEl = v2El('v2AiConfidence');
+      if (confEl) confEl.innerHTML = '';
+      v2SetLiveHint(hintText || '지폐를 계수 존에 올리면 자동으로 읽습니다.');
+      v2SetOverlayBoxes([], false);
+      v2UpdateNextBtnState(0);
+    }
+
 
     function v2ApplyLastResult(byUser) {
       const r = V2_CAM.lastResult;
@@ -3761,17 +4325,22 @@
         return;
       }
       v2ApplyAmountToForm(r.total);
+      v2SetStatus(`${v2Won(r.total)} · 접수 금액에 입력했습니다.`, 'ok');
       showToast(`접수 금액에 ${v2Won(r.total)}을 입력했습니다.`, 'success');
     }
 
     function v2AddAndApplyResult(result, fromManual) {
       if (!result || !result.total) {
         V2_CAM.sawEmptySinceLastAdd = true;
+        v2SetOverlayBoxes([], true);
         if (fromManual) {
           v2RenderResult(result);
+          v2RenderEmptyResult('지폐가 감지되지 않았습니다. 계수 존 안에 펼쳐 주세요.');
           showToast('지폐가 감지되지 않았습니다. 지폐를 화면 중앙에 비춰 주세요.', 'warning');
         } else {
-          v2SetStatus('한장씩 누적 대기 중 · 다음 지폐를 비춰 주세요.');
+          v2SetStatus(V2_CAM.accTotal > 0
+            ? `누적 ${v2Won(V2_CAM.accTotal)} · 다음 지폐를 비춰 주세요.`
+            : '한장씩 누적 대기 중 · 지폐를 1장씩 비춰 주세요.');
         }
         return;
       }
@@ -3788,17 +4357,19 @@
         total: V2_CAM.accTotal,
         computed: V2_CAM.accTotal,
         confidence: result.confidence,
-        note: `방금 +${v2Won(result.total)} 추가됨` + (result.note ? ` · ${result.note}` : '')
+        note: `방금 +${v2Won(result.total)} 추가됨` + (result.note ? ` · ${result.note}` : ''),
+        boxes: result.boxes || []
       };
       v2RenderResult(merged);
       v2ApplyAmountToForm(V2_CAM.accTotal);
       showToast(`+${v2Won(result.total)} 누적 → 총 ${v2Won(V2_CAM.accTotal)}`, 'success');
-      v2SetStatus(`누적 합계: ${v2Won(V2_CAM.accTotal)} (방금 +${v2Won(result.total)})`);
+      v2SetStatus(`누적 ${v2Won(V2_CAM.accTotal)} (방금 +${v2Won(result.total)})`, 'ok');
     }
 
     function v2ApplyAutoAddResult(result) {
       if (!result || !result.total) {
         V2_CAM.sawEmptySinceLastAdd = true;
+        v2SetOverlayBoxes([], true);
         v2SetStatus(V2_CAM.accTotal > 0
           ? `누적 합계: ${v2Won(V2_CAM.accTotal)} · 다음 지폐를 비춰 주세요.`
           : '한장씩 누적 대기 중 · 지폐를 1장씩 비춰 주세요.');
@@ -3806,7 +4377,6 @@
       }
       const sig = JSON.stringify(result.counts) + '|' + result.total;
       const now = Date.now();
-      // 지폐가 화면에서 한 번 빠졌거나, 방금과 다른 지폐가 새로 잡혔을 때만 누적
       if (!V2_CAM.sawEmptySinceLastAdd && sig === V2_CAM.lastAutoSig && (now - V2_CAM.lastAutoAt) < 120000) {
         v2SetStatus(`누적 합계: ${v2Won(V2_CAM.accTotal)} · 다음 지폐로 넘기거나 잠깐 떼어 주세요.`);
         return;
@@ -3816,26 +4386,25 @@
 
     function v2ApplyAutoResult(result) {
       if (!result || !result.total) {
-        v2SetStatus('자동 계수: 지폐가 감지되지 않았습니다.');
+        v2SetStatus('지폐가 감지되지 않았습니다.');
         return;
       }
       const sig = JSON.stringify(result.counts) + '|' + result.total;
       const now = Date.now();
       if (sig === V2_CAM.lastAutoSig && (now - V2_CAM.lastAutoAt) < 120000) {
-        v2SetStatus(`자동 계수: 같은 지폐(${v2Won(result.total)}) — 중복 입력을 건너뜁니다.`);
         return;
       }
       const current = Number((v2El('finalAmount') || {}).value || 0);
       V2_CAM.lastAutoSig = sig;
       V2_CAM.lastAutoAt = now;
       if (current === result.total) {
-        v2SetStatus(`자동 계수: ${v2Won(result.total)} — 이미 입력된 금액과 같습니다.`);
+        v2SetStatus(`${v2Won(result.total)} · 판독 안정`, 'ok');
         return;
       }
       v2ApplyAmountToForm(result.total);
-      showToast(`자동 계수: ${v2Won(result.total)} 입력`, 'success');
-      v2SetStatus(`자동 계수: ${v2Won(result.total)} 감지 — 접수 금액에 입력했습니다.`);
+      v2SetStatus(`${v2Won(result.total)} · 판독 안정`, 'ok');
     }
+
 
     function v2ApplyAmountToForm(total) {
       const t = Math.max(0, Math.round(Number(total) || 0));
@@ -3861,6 +4430,90 @@
         } catch (e) {}
       }
       try { if (typeof updateAmountLabel === 'function') updateAmountLabel(t); } catch (e) {}
+    }
+
+
+    // ── 현재 봉투 번호·측 동기화 (기존 접수 폼과 실시간 연동) ──────
+    function v2SyncEnvelopeBadge() {
+      const side = (v2El('selectedSide') || {}).value || 'groom';
+      const numEl = v2El('currentEnvelopeNum');
+      const badge = v2El('v2EnvelopeBadge');
+      const sideEl = v2El('v2ResultSide');
+      if (badge && numEl) badge.textContent = String(numEl.textContent || '#001').trim();
+      if (sideEl) {
+        const map = {
+          groom: ['신랑측', 'bg-blue-50 text-wedding-groom border-blue-200'],
+          bride: ['신부측', 'bg-rose-50 text-wedding-bride border-rose-200'],
+          neutral: ['미구분', 'bg-stone-100 text-stone-700 border-stone-300']
+        };
+        const picked = map[side] || map.groom;
+        sideEl.textContent = picked[0];
+        sideEl.className = 'px-2 py-0.5 rounded-md border text-[10px] font-extrabold ' + picked[1];
+      }
+    }
+
+    // ── [다음 봉투] : 현재 금액으로 접수 → 다음 봉투 번호로 (누적 0원) ──
+    async function v2AcceptAndNextEnvelope() {
+      if (V2_CAM.nextBusy) return;
+      if (V2_CAM.busy) {
+        showToast('지폐를 판독하는 중입니다. 잠시만 기다려 주세요.', 'warning');
+        return;
+      }
+      if (!V2_TEST_MODE) return;
+      if (!activeWedding) {
+        showToast('선택된 예식이 없습니다.', 'warning');
+        return;
+      }
+      if (currentUserRole !== 'admin' || isReadOnlyCoupleRole()) {
+        showToast('축의금 접수는 메리담 관리자만 가능합니다.', 'warning');
+        return;
+      }
+
+      const finalInput = v2El('finalAmount');
+      let amount = V2_CAM.accTotal > 0
+        ? V2_CAM.accTotal
+        : Math.round(Number((finalInput && finalInput.value) || 0));
+      if (!amount && V2_CAM.lastResult && V2_CAM.lastResult.total > 0) amount = V2_CAM.lastResult.total;
+      if (!amount || amount <= 0) {
+        showToast('접수할 금액이 0원입니다. 지폐를 비추고 다시 세어 주세요.', 'warning');
+        v2SetStatus('금액이 0원입니다 · 지폐를 계수 존에 올려 주세요.', 'moving');
+        return;
+      }
+
+      const scrollBefore = window.scrollY || 0;
+      const nameInput = v2El('guestName');
+      const usedDefaultName = !!(nameInput && !String(nameInput.value || '').trim());
+      if (usedDefaultName && nameInput) nameInput.value = '현장접수';
+      v2ApplyAmountToForm(amount);
+
+      const side = (v2El('selectedSide') || {}).value || 'groom';
+      const countFor = () => allRecords.filter(r => r.weddingId === activeWedding.id && r.side === side).length;
+      const beforeCount = countFor();
+
+      V2_CAM.nextBusy = true;
+      try {
+        await handleFormSubmit({ preventDefault: function () {} });
+      } catch (e) {
+        console.warn('[v2] 다음 봉투 접수 실패', e);
+      } finally {
+        V2_CAM.nextBusy = false;
+      }
+
+      if (countFor() <= beforeCount) {
+        showToast('접수 저장을 확인하지 못했습니다. 성함과 금액을 확인한 뒤 다시 눌러 주세요.', 'warning');
+        if (nameInput) nameInput.focus();
+        return;
+      }
+
+      v2ResetAccumulated(true);
+      V2_CAM.lastResult = null;
+      try { setQuickAmount(0); } catch (e) {}
+      try { updateNextEnvelopeNumber(); } catch (e) {}
+      v2SyncEnvelopeBadge();
+      v2RenderEmptyResult('새 봉투 ' + String((v2El('v2EnvelopeBadge') || {}).textContent || '').trim() + ' · 지폐를 올려 주세요.');
+      v2SetStatus(V2_CAM.stream ? '지폐 추적 중 · 새 투입 확인 중...' : '카메라를 켜면 실시간 계수가 시작됩니다.', V2_CAM.stream ? 'ok' : undefined);
+      showToast((usedDefaultName ? '성함 미입력 → 현장접수로 ' : '') + v2Won(amount) + ' 접수 완료 · 다음 봉투로 넘어갑니다.', 'success');
+      try { window.scrollTo(0, scrollBefore); } catch (e) {}
     }
 
     // ── Gemini API 키 설정 ────────────────────────────────────
@@ -3938,6 +4591,10 @@
         ? 'fa-solid fa-chevron-down text-xs'
         : 'fa-solid fa-chevron-up text-xs';
     }
+
+    window.addEventListener('resize', function () {
+      try { v2DrawOverlay(); } catch (e) {}
+    });
 
     window.addEventListener('beforeunload', () => {
       try { v2StopCamera(); } catch (e) {}
@@ -6962,10 +7619,12 @@
         if (formCard) {
           formCard.classList.add('hidden');
         }
+        document.getElementById('v2AiPanelRoot')?.classList.add('hidden');
         return;
       }
 
       bar?.classList.remove('hidden');
+      document.getElementById('v2AiPanelRoot')?.classList.remove('hidden');
 
       // 통합 접수 페이지는 없습니다 — 관리자는 항상 신랑측 또는 신부측 접수대 중 한 곳에서 입력합니다.
       if (adminDeskSide !== 'bride') adminDeskSide = 'groom';
@@ -7169,6 +7828,7 @@
           const submitBtn = formCard.querySelector('button[type="submit"]');
           if (submitBtn) submitBtn.disabled = true;
         }
+        document.getElementById('v2AiPanelRoot')?.classList.add('hidden');
         if (rightSummaryColumn) {
           rightSummaryColumn.className = 'lg:col-span-12 space-y-5';
         }
@@ -7198,6 +7858,7 @@
         if (headerLockIcon) {
           headerLockIcon.className = 'fa-solid fa-file-excel text-[9px] sm:text-[10px] text-green-200 ml-0.5';
         }
+        document.getElementById('v2AiPanelRoot')?.classList.remove('hidden');
         if (formCard) {
           formCard.classList.remove('hidden', 'opacity-40', 'pointer-events-none', 'grayscale');
           const submitBtn = formCard.querySelector('button[type="submit"]');
@@ -8147,6 +8808,7 @@
         if (n > maxNum) maxNum = n;
       }
       numEl.innerText = `#${String(maxNum + 1).padStart(3, '0')}`;
+      try { if (typeof v2SyncEnvelopeBadge === 'function') v2SyncEnvelopeBadge(); } catch (e) {}
     }
 
     function clearGuestName() {
@@ -10479,6 +11141,10 @@
     window.v2SaveAiKey = v2SaveAiKey;
     window.v2ClearAiKey = v2ClearAiKey;
     window.v2ToggleKeyVisibility = v2ToggleKeyVisibility;
+    window.v2AcceptAndNextEnvelope = v2AcceptAndNextEnvelope;
+    window.v2SyncEnvelopeBadge = v2SyncEnvelopeBadge;
+    window.v2SetCountMode = v2SetCountMode;
+    window.v2ResetAccumulated = v2ResetAccumulated;
 
     window.switchTab = switchTab;
     window.selectSide = selectSide;

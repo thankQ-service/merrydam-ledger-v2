@@ -6,20 +6,26 @@
 - 실행 파일: `work/merrydam-ledger-v2/index.html` (단일 HTML, 의존성은 기존과 동일한 CDN)
 - 미리보기: `work/merrydam-ledger-v2/preview.png`
 - 화면 캡처 모음: `work/merrydam-ledger-v2/tests/`
+- 배포본: <https://github.com/thankQ-service/merrydam-ledger-v2> (`main`)
 
 ## 1. v2에서 추가된 것
 
 | 기능 | 설명 |
 | --- | --- |
 | 🧪 테스트 모드 | 화면 최상단 고정 리본 + 헤더 배지 + 게이트 안내. 실전 장부와 완전 분리 |
-| 모바일 카메라 | `getUserMedia` 후면 카메라 기본, 전/후면 전환 버튼 |
-| 연속 영상 녹화 | `MediaRecorder` (MP4 우선, 미지원 시 WebM), 빨간 REC + 경과 타이머, 중지 시 자동 다운로드 + [영상 다시 저장] 버튼 |
-| 📸 지폐 세기 | 현재 프레임 캡처 → Gemini `gemini-2.5-flash` `generateContent` → 권종별 장수·합계 표시 → 접수 금액 자동 기입 |
-| 자동 계수 | 토글 ON 시 3초마다 프레임 판독. 같은 지폐(같은 권종·같은 합계)는 2분간 중복 입력하지 않음 |
-| 🔑 AI 설정 | 본인 Gemini API 키를 1회 입력 → `localStorage`에만 저장 (소스 하드코딩 없음) |
+| 🎥 작업 카메라 + 계수 결과 | 데스크톱은 좌우 2단(카메라 / 계수 결과), 모바일은 세로 2단. 레퍼런스 영상과 같은 작업 화면 |
+| 계수 가이드 존 | 뷰파인더 위 `<canvas id="v2OverlayCanvas">`에 점선 계수 존과 초록색 인식 박스(`#1 50,000원 · 판독 안정`)를 실시간 표시 |
+| 모션·안정 감지 | `200ms`마다 프레임 변화량을 로컬에서 계산(API 비용 0원). 손이 들어오면 `지폐 움직임 감지...`, 0.45초 이상 안정되면 즉시 캡처 |
+| 로컬 색상 추정 | 계수 존의 색(5만=노랑, 1만=초록, 5천=주황, 1천=파랑)으로 권종을 먼저 추정해 `판독 중 (추정 5만원)...` 피드백 |
+| Gemini Vision 판독 | `gemini-3.5-flash-lite` 기본 + 폴백 모델. 권종별 장수·합계·신뢰도와 **바운딩 박스 좌표(boxes)** 를 받아 옴 |
+| 🃏 펼쳐서 한번에 / ➕ 한장씩 누적 | 두 모드 유지. 누적 모드는 지폐가 안정화될 때마다 자동으로 더해짐 |
+| 다음 봉투 원클릭 | `현재 봉투 #003` → 금액 확인 → **[다음 봉투]** 한 번으로 접수 저장 + 다음 봉투 번호 + 금액 0원 초기화. 성함이 비어 있으면 `현장접수`로 저장 |
+| 🔑 AI 설정 | 본인 Gemini API 키를 1회 입력 → `localStorage`에만 저장 (소스 하드코딩 없음, `AQ.` 점 포함 키 허용) |
+| 연속 영상 녹화 | `MediaRecorder` (MP4 우선, 미지원 시 WebM), 빨간 REC + 하단 타이머, 중지 시 자동 다운로드 |
 
 금액은 기존 시스템의 실제 입력 필드(`#customAmountInput`, hidden `#finalAmount`)에 값을 넣고
 `input` / `change` 이벤트를 발생시켜 기존 접수 로직(버튼 강조, 한글 금액 표시, 제출)과 그대로 연동됩니다.
+`다음 봉투` 버튼도 기존 `handleFormSubmit()`을 그대로 호출하므로 봉투 번호·식권·장부 저장 규칙이 동일합니다.
 
 ## 2. 테스트 모드가 실전 데이터를 건드리지 않는 방법
 
@@ -38,13 +44,15 @@
 
 ## 3. 사용 방법
 
-1. 휴대폰에서 `index.html`을 **HTTPS 주소 또는 localhost**로 엽니다. (카메라는 이 두 경우에만 열립니다.
+1. 휴대폰·PC에서 `index.html`을 **HTTPS 주소 또는 localhost**로 엽니다. (카메라는 이 두 경우에만 열립니다.
    파일을 그냥 두 번 눌러 `file://`로 열면 카메라가 차단되고 안내 문구가 표시됩니다.)
 2. `🔑 AI 설정` → [Google AI Studio](https://aistudio.google.com/apikey)에서 발급한 Gemini API 키 입력 → 키 저장.
-3. `카메라 켜기` → 지폐를 겹치지 않게 펼쳐 비추기.
-4. `📸 지폐 세기` 한 번 → 판독 결과(예: `5만원 × 2장 1만원 × 1장 = 110,000원`)가 접수 금액에 들어갑니다.
-5. 영상을 남기려면 `녹화 시작` → `녹화 중지` (중지하면 파일이 자동 저장됩니다).
-6. 여러 장을 계속 세려면 `자동 계수 ON` (3초 주기).
+3. `카메라 켜기` → 지폐를 계수 존(점선) 안에 겹치지 않게 펼칩니다.
+4. `자동 계수 ON` → 지폐를 놓고 손을 빼면 0.5초 안에 자동으로 읽고 금액을 채웁니다.
+   (한 번만 읽으려면 `한 번 세기`)
+5. 금액과 권종 칩을 확인하고 **[다음 봉투]** → 접수 저장 후 다음 봉투 번호로 넘어갑니다.
+   성함은 아래 접수 폼에 입력해 두면 그 이름으로 저장되고, 비어 있으면 `현장접수`로 저장됩니다.
+6. 영상을 남기려면 `녹화 시작` → `녹화 중지` (중지하면 파일이 자동 저장됩니다).
 
 ### 동작 환경
 - Android Chrome / iOS Safari(14.3+) 권장. 카메라·MediaRecorder 모두 HTTPS 필요.
@@ -54,37 +62,19 @@
 ## 4. 검증 (2026-12-08)
 
 ```
-$ python3 work/merrydam-ledger-v2/parts/build.py          # 원본 → v2 생성
-$ python3 work/merrydam-ledger-v2/parts/check_syntax.py   # 모든 <script> 블록 node --check
-  [OK] block 1 (classic) / [OK] block 2 (module, 317,998 chars) → RESULT: PASS
-$ python3 work/merrydam-ledger-v2/parts/verify_runtime.py # 로컬 서버 + Playwright(390×844)
-$ python3 work/merrydam-ledger-v2/parts/verify_flow.py    # 관리자 센터·AI 설정 모달
-$ python3 work/merrydam-ledger-v2/parts/verify_submit.py  # AI 금액 → 접수 제출까지
+$ python3 work/merrydam-ledger-v2/parts/check_syntax.py     # 모든 <script> 블록 node --check → PASS
+$ python3 work/merrydam-ledger-v2/parts/verify_workui.py    # 로컬 서버 + Playwright (1280×800 / 390×844)
 ```
 
-- 콘솔 에러 0건, 페이지 에러 0건 (모바일·데스크톱)
-- 테스트 배지·접수 화면·카메라 패널 정상 표시, 테스트 예식 1건·샘플 3건 로드
-- 카메라(가상 장치) 켜기 → REC 00:02 → 중지 → MP4 149KB 자동 저장 확인
-- Gemini 목 응답으로 `5만원 × 2장 1만원 × 1장 = 110,000원` → `#finalAmount=110000`, 화면 `110,000`
-- 자동 계수 3초 후 `37,000원` 자동 입력 확인
-- 카메라 권한/장치가 없는 환경: 안내 문구만 표시되고 UI·페이지 에러 없음
-- AI 금액 → 기존 접수 제출까지 연결 확인: `150,000원` 판독 → 성함 입력 후 제출 →
-  저장된 레코드 `amount: 150000`, 봉투 `#003`, 토스트 `[신랑측 #003] 통합테스트님 150,000원 접수 완료`
+- 데스크톱(1280×800): `v2AiPanelBody` = `874px 340px` 2단, 카메라 좌측·결과 우측 같은 행
+- 모바일(390×844): `364px` 1단, 결과 카드가 카메라 바로 아래, 가로 스크롤 0
+- 모션 감지 상태 로그: `지폐 추적 중 · 새 투입 확인 중... → 지폐 움직임 감지... → 손이 빠졌습니다 · 안정 확인 중... → 판독 중 (추정 5만원)... → 220,000원 · 판독 안정`
+- 바운딩 박스: Gemini 목 응답의 `boxes` 3개가 오버레이 캔버스에 초록색으로 렌더링(초록 픽셀 26만+)
+- 누적 모드: 30,000원 → (빈 화면 판독) → 60,000원 자동 누적, 같은 지폐 중복 가산 없음
+- 다음 봉투: `현장접수 / 220,000원 / #003` 저장 → 배지 `#004`, 금액 `0원`, 오버레이 박스 정리
+- 성함 입력 후 다음 봉투: `홍길동 / 50,000원 / #004` 저장 → 배지 `#005`
+- `AQ.` 점 포함 API 키 저장 성공, 콘솔·페이지 에러 0건, 실전 연동 주소 요청 0건
+- 카메라 권한/장치 없는 환경: 안내 문구만 표시되고 UI·페이지 에러 없음
+- 녹화: REC 00:01 → 중지 → [영상 다시 저장] 표시 확인
 
-세부 수치: `tests/run-runtime.json`, `tests/run-flow.json`
-녹화 샘플(가상 카메라, MP4 2.9초): `tests/recording-sample.mp4`
-
-## 5. 배포 (아직 하지 않음)
-
-`thankQ-service/merrydam-ledger-v2` 저장소는 현재 **존재하지 않습니다**(404). 공개 저장소 생성·푸시는
-사용자 확인이 필요한 작업이라 진행하지 않았습니다. 확인 후 아래처럼 올리면 됩니다.
-
-```bash
-gh repo create thankQ-service/merrydam-ledger-v2 --public --description "메리담 AI 지폐계수 v2 (테스트 모드)"
-git clone https://github.com/thankQ-service/merrydam-ledger-v2.git /tmp/merrydam-ledger-v2
-cp work/merrydam-ledger-v2/index.html /tmp/merrydam-ledger-v2/index.html
-cd /tmp/merrydam-ledger-v2 && git add index.html && git commit -m "메리담 AI 지폐계수 v2 (테스트 모드)" && git push
-# GitHub Pages: Settings > Pages > Branch main / root
-```
-
-`index.html` 한 파일이면 GitHub Pages에서 바로 동작합니다.
+세부 수치: `tests/run-workui.json`
